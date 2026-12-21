@@ -9,13 +9,15 @@ import { NavLink, NavSection, isNavLink, isNavSection, navRowsForRole } from './
 const nonIdpRoles: UserRole[] = ['tenant-admin', 'tenant-user'];
 const allServices: ServiceTier[] = [ServiceTier.CAAS, ServiceTier.BMAAS, ServiceTier.VMAAS];
 
+const DEFAULT_CONSOLE_URL = 'https://console.example.com';
+
 const findLink = (role: UserRole, linkId: string): NavLink | undefined =>
-  navRowsForRole(role, tIdentity, allServices).find(
+  navRowsForRole(role, tIdentity, allServices, DEFAULT_CONSOLE_URL).find(
     (row) => isNavLink(row) && row.id === linkId,
   ) as NavLink | undefined;
 
 const findSection = (role: UserRole, sectionId: string): NavSection | undefined =>
-  navRowsForRole(role, tIdentity, allServices).find(
+  navRowsForRole(role, tIdentity, allServices, DEFAULT_CONSOLE_URL).find(
     (row) => isNavSection(row) && row.id === sectionId,
   ) as NavSection | undefined;
 
@@ -136,6 +138,28 @@ describe('navRowsForRole', () => {
     expect(networking).toBeUndefined();
   });
 
+  it('includes Dashboards with an external console URL for admin role', () => {
+    const children = findSection('admin', 'nav-administration')?.children ?? [];
+    const link = children.find((child) => child.id === 'dashboards');
+    expect(link).toBeDefined();
+    expect(link?.external).toEqual({ url: 'https://console.example.com' });
+    expect(link?.label).toBe('Dashboards');
+  });
+
+  it('omits the Dashboards link when console URL is not configured', () => {
+    expect(navRowsForRole('admin', tIdentity, allServices, '')).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ id: 'dashboards' })]),
+    );
+  });
+
+  it('includes Dashboards only for the admin role', () => {
+    for (const role of ['tenant-user', 'tenant-admin', 'tenant-idp-manager'] as UserRole[]) {
+      expect(navRowsForRole(role, tIdentity, allServices, 'https://console.example.com')).toEqual(
+        expect.not.arrayContaining([expect.objectContaining({ id: 'dashboards' })]),
+      );
+    }
+  });
+
   it('Administration section shows up only for admin role', () => {
     expect(findSection('admin', 'nav-administration')).toBeDefined();
     for (const role of ['tenant-user', 'tenant-admin', 'tenant-idp-manager'] as UserRole[]) {
@@ -143,9 +167,16 @@ describe('navRowsForRole', () => {
     }
   });
 
-  it('includes only Tenants under Administration for admin role', () => {
+  it('includes Tenants and Dashboards under Administration for admin role', () => {
     expect(findSection('admin', 'nav-administration')?.children).toEqual([
       { kind: 'link', id: 'tenant', label: 'Tenants', path: '/admin/tenants' },
+      {
+        kind: 'link',
+        id: 'dashboards',
+        label: 'Dashboards',
+        path: '/admin/dashboards',
+        external: { url: DEFAULT_CONSOLE_URL },
+      },
     ]);
   });
 

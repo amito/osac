@@ -34,6 +34,9 @@ var (
 	// BaseUIURL is the public base URL of the UI used to compute the /callback redirect URI.
 	// If empty, the proxy derives it from the SPA's redirect_base query parameter.
 	BaseUIURL = getEnvUrlVar("BASE_UI_URL", "")
+	// ConsoleURL is the base URL of the OpenShift console hosting the Perses dashboards.
+	// Served to the SPA in the login-info response; empty hides the Dashboards link.
+	ConsoleURL = getEnvUrlVar("CONSOLE_URL", "")
 )
 
 // FulfillmentGrpcTarget returns the bare host:port for the gRPC upstream,

@@ -12,6 +12,7 @@ vi.mock('../../hooks/use-session', () => ({
     role: 'tenant-admin',
     username: 'testuser',
     tenantId: 'tenant-1',
+    consoleURL: '',
     enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
   })),
 }));
@@ -92,6 +93,7 @@ describe('RoleBindingsPage', () => {
       role: 'tenant-admin',
       username: 'testuser',
       tenantId: 'tenant-1',
+      consoleURL: '',
       enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
       userTheme: 'system',
       resolvedTheme: 'light',

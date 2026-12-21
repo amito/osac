@@ -45,6 +45,7 @@ func main() {
 		FulfillmentAPIURL:     config.FulfillmentApiUrl,
 		FulfillmentHTTPClient: newHTTPClient(tlsConfig),
 		OIDCHTTPClient:        newHTTPClient(oidcTLSConfig),
+		ConsoleURL:            config.ConsoleURL,
 	}
 
 	compressor := middleware.NewCompressor(5)

@@ -5,7 +5,12 @@ import DiskImageCreatePage from './DiskImageCreatePage';
 import { renderWithProviders } from '../../test-utils/TestProviders';
 
 vi.mock('../../hooks/use-session', () => ({
-  useSession: vi.fn(() => ({ role: 'tenant-user', username: 'testuser', tenantId: 'tenant-1' })),
+  useSession: vi.fn(() => ({
+    role: 'tenant-user',
+    username: 'testuser',
+    tenantId: 'tenant-1',
+    consoleURL: '',
+  })),
 }));
 
 const mockNavigate = vi.fn();

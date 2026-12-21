@@ -21,6 +21,7 @@ const fetchLoginInfo = async (): Promise<{
   roles: string[];
   groups: string[];
   tenantId: string;
+  consoleURL?: string;
 } | null> => {
   try {
     const resp = await fetch('/api/login/info', { credentials: 'include' });
@@ -52,6 +53,7 @@ export const useOIDCLogin = (): [
   string,
   UserRole,
   string,
+  string,
   boolean,
   string | undefined,
   () => Promise<void>,
@@ -61,6 +63,7 @@ export const useOIDCLogin = (): [
   const [username, setUsername] = React.useState<string>('');
   const [role, setRole] = React.useState<UserRole>('tenant-user');
   const [tenantId, setTenantId] = React.useState<string>('');
+  const [consoleURL, setConsoleURL] = React.useState<string>('');
   const [error, setError] = React.useState<string>();
 
   const refreshTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -146,6 +149,7 @@ export const useOIDCLogin = (): [
           setUsername(result.username);
           setRole(roleFromRoles(result.roles, result.groups));
           setTenantId(result.tenantId ?? '');
+          setConsoleURL(result.consoleURL ?? '');
           setIsLoading(false);
           scheduleRefresh();
         } else {
@@ -192,5 +196,5 @@ export const useOIDCLogin = (): [
     }
   }, []);
 
-  return [username, role, tenantId, isLoading, error, logout];
+  return [username, role, tenantId, consoleURL, isLoading, error, logout];
 };

@@ -12,6 +12,7 @@ vi.mock('../../hooks/use-session', () => ({
     role: 'tenant-admin',
     username: 'testuser',
     tenantId: 'tenant-1',
+    consoleURL: '',
     enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
   })),
 }));
@@ -45,6 +46,7 @@ describe('ProjectListPage', () => {
       role: 'tenant-admin',
       username: 'testuser',
       tenantId: 'tenant-1',
+      consoleURL: '',
       enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
       userTheme: 'system',
       resolvedTheme: 'light',
@@ -93,6 +95,7 @@ describe('ProjectListPage', () => {
       role: 'tenant-user',
       username: 'testuser',
       tenantId: 'tenant-1',
+      consoleURL: '',
       enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
       userTheme: 'system',
       resolvedTheme: 'light',

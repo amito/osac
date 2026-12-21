@@ -27,6 +27,9 @@ type Handler struct {
 	// If nil, http.DefaultClient is used. Set to a client with InsecureSkipVerify for dev
 	// environments where the IdP uses a self-signed certificate.
 	OIDCHTTPClient *http.Client
+	// ConsoleURL is the OpenShift console base URL exposed to the SPA in login-info.
+	// Empty omits the field and hides the Dashboards navigation item.
+	ConsoleURL string
 
 	issuerMu      sync.RWMutex
 	cachedIssuer  string
@@ -46,10 +49,11 @@ type loginCallbackResponse struct {
 }
 
 type loginInfoResponse struct {
-	Username string   `json:"username"`
-	Roles    []string `json:"roles"`
-	Groups   []string `json:"groups"`
-	TenantID string   `json:"tenantId"`
+	Username   string   `json:"username"`
+	Roles      []string `json:"roles"`
+	Groups     []string `json:"groups"`
+	TenantID   string   `json:"tenantId"`
+	ConsoleURL string   `json:"consoleURL,omitempty"`
 }
 
 // GetLogin handles GET /api/login — starts the OIDC Authorization Code + PKCE flow.
@@ -192,7 +196,8 @@ func (h *Handler) GetLoginInfo(w http.ResponseWriter, r *http.Request) {
 	groups := GroupsFromToken(roleToken)
 	tenantID := TenantIdFromToken(idToken)
 	w.Header().Set("Content-Type", "application/json")
-	if err := json.NewEncoder(w).Encode(loginInfoResponse{Username: username, Roles: roles, Groups: groups, TenantID: tenantID}); err != nil {
+	resp := loginInfoResponse{Username: username, Roles: roles, Groups: groups, TenantID: tenantID, ConsoleURL: h.ConsoleURL}
+	if err := json.NewEncoder(w).Encode(resp); err != nil {
 		log.WithError(err).Warn("failed to encode login info response")
 	}
 }

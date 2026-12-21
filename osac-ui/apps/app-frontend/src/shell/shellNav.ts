@@ -13,6 +13,8 @@ export type NavLink = {
   label: string;
   path: string;
   service?: ServiceTier;
+  /** External URL: when set the item opens in a new tab instead of routing. */
+  external?: { url: string };
 };
 
 export type NavSection = {
@@ -46,14 +48,30 @@ const getIdpLinks = (t: TFunction): NavRow[] => [
 
 const getIdpManagerNav = (t: TFunction): NavRow[] => [...getIdpLinks(t), getSecretsNav(t)];
 
-const getAdminNav = (t: TFunction): NavRow[] => [
+const getDashboardsNav = (t: TFunction, consoleURL: string): NavLink[] =>
+  consoleURL
+    ? [
+        {
+          kind: 'link',
+          id: 'dashboards',
+          label: t('Dashboards'),
+          path: '/admin/dashboards',
+          external: { url: consoleURL },
+        },
+      ]
+    : [];
+
+const getAdminNav = (t: TFunction, consoleURL: string): NavRow[] => [
   getCatalogNav(t),
   getProjectsNav(t),
   {
     kind: 'section',
     id: 'nav-administration',
     label: t('Administration'),
-    children: [{ kind: 'link', id: 'tenant', label: t('Tenants'), path: '/admin/tenants' }],
+    children: [
+      { kind: 'link', id: 'tenant', label: t('Tenants'), path: '/admin/tenants' },
+      ...getDashboardsNav(t, consoleURL),
+    ],
   },
   {
     kind: 'section',
@@ -199,11 +217,12 @@ export const navRowsForRole = (
   role: UserRole,
   t: TFunction,
   enabledServices: readonly ServiceTier[],
+  consoleURL = '',
 ): NavRow[] => {
   let rows: NavRow[];
 
   if (role === 'admin') {
-    rows = getAdminNav(t);
+    rows = getAdminNav(t, consoleURL);
   } else if (role === 'tenant-idp-manager') {
     rows = getIdpManagerNav(t);
   } else if (role === 'tenant-admin') {

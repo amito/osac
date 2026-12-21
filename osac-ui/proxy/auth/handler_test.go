@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -90,6 +91,66 @@ func TestHandler_IssuerURLRefetchesAfterExpiry(t *testing.T) {
 // access cookie has expired but the refresh cookie is still valid: LookupRefreshCookies
 // must find the session from the refresh cookie alone, and the handler must reissue
 // session cookies from the refreshed tokens.
+// TestGetLoginInfoConsoleURL covers the consoleURL field in the login-info response:
+// set on the handler when CONSOLE_URL is configured, and absent (omitted) when empty.
+func TestGetLoginInfoConsoleURL(t *testing.T) {
+	t.Parallel()
+
+	makeToken := func(claims map[string]any) string {
+		header := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"RS256","typ":"JWT"}`))
+		payload := base64.RawURLEncoding.EncodeToString(mustJSON(t, claims))
+		return header + "." + payload + ".sig"
+	}
+	token := makeToken(map[string]any{
+		"preferred_username": "admin-user",
+		"realm_access":       map[string]any{"roles": []string{"cloud-provider-admin"}},
+	})
+
+	for _, tc := range []struct {
+		name       string
+		consoleURL string
+		wantField  bool
+	}{
+		{name: "configured console URL is returned", consoleURL: "https://console.example.com", wantField: true},
+		{name: "empty console URL is omitted", consoleURL: "", wantField: false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			h := &Handler{ConsoleURL: tc.consoleURL}
+
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/login/info", nil)
+			req.AddCookie(&http.Cookie{Name: accessTokenCookieName, Value: token})
+
+			rec := httptest.NewRecorder()
+			h.GetLoginInfo(rec, req)
+
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status = %d, want %d; body: %s", rec.Code, http.StatusOK, rec.Body.String())
+			}
+			var body map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+				t.Fatalf("unmarshal login info response: %v", err)
+			}
+			if tc.wantField {
+				if got, _ := body["consoleURL"].(string); got != tc.consoleURL {
+					t.Fatalf("consoleURL = %q, want %q", got, tc.consoleURL)
+				}
+			} else if _, present := body["consoleURL"]; present {
+				t.Fatalf("consoleURL present in response, want omitted: %v", body["consoleURL"])
+			}
+		})
+	}
+}
+
+func mustJSON(t *testing.T, v any) []byte {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatalf("marshal claims: %v", err)
+	}
+	return b
+}
+
 func TestGetLoginRefreshRefreshOnlyCookie(t *testing.T) {
 	t.Parallel()
 

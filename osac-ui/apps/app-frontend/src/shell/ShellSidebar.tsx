@@ -18,6 +18,14 @@ const ShellNavItem = ({ item }: { item: NavLink }) => {
   const location = useLocation();
   const navigate = useNavigate();
 
+  if (item.external) {
+    return (
+      <NavItem itemId={item.id} to={item.external.url} target="_blank" rel="noopener noreferrer">
+        {item.label}
+      </NavItem>
+    );
+  }
+
   return (
     <NavItem
       itemId={item.id}
@@ -34,12 +42,12 @@ const ShellNavItem = ({ item }: { item: NavLink }) => {
 };
 
 export const ShellSidebar = () => {
-  const { role, enabledServices } = useSession();
+  const { role, enabledServices, consoleURL } = useSession();
   const { t } = useTranslation();
 
   const navRows = React.useMemo(
-    () => navRowsForRole(role, t, enabledServices),
-    [role, t, enabledServices],
+    () => navRowsForRole(role, t, enabledServices, consoleURL),
+    [role, t, enabledServices, consoleURL],
   );
 
   return (

@@ -32,6 +32,7 @@ const makeSession = (role: UserRole) => ({
   role,
   username: 'testuser',
   tenantId: 'tenant-1',
+  consoleURL: '',
   enabledServices: [ServiceTier.CAAS, ServiceTier.VMAAS, ServiceTier.BMAAS],
   userTheme: 'system' as const,
   resolvedTheme: 'light' as const,
