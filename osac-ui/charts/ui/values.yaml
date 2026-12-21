@@ -20,6 +20,10 @@ externalHostname:
 route:
   enabled: true
 
+# OpenShift console base URL surfaced to the SPA as CONSOLE_URL; the admin
+# Dashboards navigation item appears only when it is set.
+consoleURL: ""
+
 api:
   fulfillment:
     # The UI proxy requires access to both public and private RPCs.

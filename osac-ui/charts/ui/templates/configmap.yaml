@@ -12,3 +12,4 @@ data:
   OIDC_TLS_CA_FILE: "/etc/osac-ui/tls/auth/bundle.pem"
   OIDC_CLIENT_ID: {{ .Values.auth.oidcClientId | quote }}
   OIDC_ISSUER_URL: {{ required "auth.oidcIssuerURL is required" .Values.auth.oidcIssuerURL | quote }}
+  CONSOLE_URL: {{ .Values.consoleURL | default "" | quote }}

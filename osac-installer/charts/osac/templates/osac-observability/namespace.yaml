@@ -16,5 +16,4 @@ metadata:
   name: {{ include "osac.dashboardsNamespace" . }}
   labels:
     {{- include "osac.labels" . | nindent 4 }}
-    app.kubernetes.io/part-of: osac-observability
 {{- end }}
