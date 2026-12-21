@@ -3,6 +3,7 @@ export interface LoginInfo {
   roles: string[];
   groups: string[];
   tenantId: string;
+  consoleURL: string;
 }
 
 export const exchangeCode = async (code: string, state: string): Promise<number> => {

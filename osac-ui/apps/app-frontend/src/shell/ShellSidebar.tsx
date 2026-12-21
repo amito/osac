@@ -29,6 +29,14 @@ const ShellNavItem = ({ item }: { item: NavLink }) => {
   const location = useLocation();
   const navigate = useNavigate();
 
+  if (item.external) {
+    return (
+      <NavItem itemId={item.id} to={item.external.url} target="_blank" rel="noopener noreferrer">
+        {item.label}
+      </NavItem>
+    );
+  }
+
   return (
     <NavItem
       itemId={item.id}
@@ -45,13 +53,13 @@ const ShellNavItem = ({ item }: { item: NavLink }) => {
 };
 
 export const ShellSidebar = () => {
-  const { role, enabledServices } = useSession();
+  const { role, enabledServices, consoleURL } = useSession();
   const { t } = useTranslation();
   const [navSectionExtensions] = useExtensions(isNavSectionExtension);
   const [navLinkExtensions] = useExtensions(isNavLinkExtension);
 
   const navRows = React.useMemo(() => {
-    const rows = navRowsForRole(role, t, enabledServices);
+    const rows = navRowsForRole(role, t, enabledServices, consoleURL);
     const pluginSections = new Map<string, NavSection>();
 
     navSectionExtensions.forEach((extension) => {
@@ -93,7 +101,7 @@ export const ShellSidebar = () => {
     });
 
     return rows.filter((row) => !isNavSection(row) || row.children.length > 0);
-  }, [role, t, enabledServices, navSectionExtensions, navLinkExtensions]);
+  }, [role, t, enabledServices, consoleURL, navSectionExtensions, navLinkExtensions]);
 
   return (
     <PageSidebar>

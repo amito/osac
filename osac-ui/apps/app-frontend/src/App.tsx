@@ -9,10 +9,8 @@ import {
   Spinner,
 } from '@patternfly/react-core';
 
-import VmConsolePage from '@osac/ui-components/components/vm/VmConsolePage';
 import { SessionProvider, useSession } from '@osac/ui-components/hooks/use-session';
 
-import { FederatedContextProviders } from './extensions/FederatedContextProviders';
 import { useOIDCLogin } from './hooks/oidc-login';
 import { AppShell } from './shell/AppShell';
 import { defaultRouteForRole } from './shell/shellRoutes';
@@ -23,7 +21,7 @@ const LoggedInHomeRedirect = () => {
 };
 
 const App = () => {
-  const [username, role, tenantId, isLoading, error, logout] = useOIDCLogin();
+  const [username, role, tenantId, consoleURL, isLoading, error, logout] = useOIDCLogin();
 
   if (isLoading) {
     return (
@@ -49,12 +47,10 @@ const App = () => {
   }
 
   return (
-    <SessionProvider role={role} username={username} tenantId={tenantId}>
+    <SessionProvider role={role} username={username} tenantId={tenantId} consoleURL={consoleURL}>
       <FederatedContextProviders>
         <Routes>
           <Route path="/" element={<LoggedInHomeRedirect />} />
-
-          {role !== 'admin' && <Route path="/vms/:id/console" element={<VmConsolePage />} />}
 
           <Route path="/*" element={<AppShell logout={logout} />} />
         </Routes>

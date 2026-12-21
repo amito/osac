@@ -21,6 +21,7 @@ interface SessionContextValue {
   role: UserRole;
   username: string;
   tenantId: string;
+  consoleURL: string;
   userTheme: Theme;
   resolvedTheme: ResolvedTheme;
   setUserTheme: (theme: Theme) => void;
@@ -39,6 +40,8 @@ interface SessionProviderProps {
   role: UserRole;
   username: string;
   tenantId: string;
+  /** OpenShift console base URL for the Dashboards link; empty hides the item. */
+  consoleURL?: string;
 }
 
 export const PROJECT_FILTER_PARAM = 'project';
@@ -49,7 +52,13 @@ export const PROJECT_FILTER_STORAGE_PREFIX = 'osac/project-filter/';
 export const getProjectFilterStorageKey = (username: string) =>
   `${PROJECT_FILTER_STORAGE_PREFIX}${username}`;
 
-export const SessionProvider = ({ children, role, username, tenantId }: SessionProviderProps) => {
+export const SessionProvider = ({
+  children,
+  role,
+  username,
+  tenantId,
+  consoleURL,
+}: SessionProviderProps) => {
   const { t } = useTranslation();
   const themeProps = useTheme();
 
@@ -109,6 +118,7 @@ export const SessionProvider = ({ children, role, username, tenantId }: SessionP
         role,
         username,
         tenantId,
+        consoleURL: consoleURL ?? '',
         projects,
         setProjects,
         enabledServices: data?.enabledServices || [],

@@ -9,13 +9,15 @@ import { NavLink, NavSection, isNavLink, isNavSection, navRowsForRole } from './
 const nonIdpRoles: UserRole[] = ['tenant-admin', 'tenant-user'];
 const allServices: ServiceTier[] = [ServiceTier.CAAS, ServiceTier.BMAAS, ServiceTier.VMAAS];
 
+const DEFAULT_CONSOLE_URL = 'https://console.example.com';
+
 const findLink = (role: UserRole, linkId: string): NavLink | undefined =>
-  navRowsForRole(role, tIdentity, allServices).find(
+  navRowsForRole(role, tIdentity, allServices, DEFAULT_CONSOLE_URL).find(
     (row) => isNavLink(row) && row.id === linkId,
   ) as NavLink | undefined;
 
 const findSection = (role: UserRole, sectionId: string): NavSection | undefined =>
-  navRowsForRole(role, tIdentity, allServices).find(
+  navRowsForRole(role, tIdentity, allServices, DEFAULT_CONSOLE_URL).find(
     (row) => isNavSection(row) && row.id === sectionId,
   ) as NavSection | undefined;
 
@@ -168,12 +170,33 @@ describe('navRowsForRole', () => {
     }
   });
 
-  it('includes Tenants, Quotas and Billing under Administration for admin role', () => {
+  it('includes Tenants, Quotas, Billing and Dashboards under Administration for admin role', () => {
     expect(findSection('admin', 'nav-administration')?.children).toEqual([
       { kind: 'link', id: 'tenant', label: 'Tenants', path: '/admin/tenants' },
       { kind: 'link', id: 'quotas', label: 'Quotas', path: '/admin/quotas' },
       { kind: 'link', id: 'billing', label: 'Billing', path: '/admin/billing' },
+      {
+        kind: 'link',
+        id: 'dashboards',
+        label: 'Dashboards',
+        path: '/admin/dashboards',
+        external: { url: DEFAULT_CONSOLE_URL },
+      },
     ]);
+  });
+
+  it('omits the Dashboards link when console URL is not configured', () => {
+    expect(navRowsForRole('admin', tIdentity, allServices, '')).toEqual(
+      expect.not.arrayContaining([expect.objectContaining({ id: 'dashboards' })]),
+    );
+  });
+
+  it('includes Dashboards only for the admin role', () => {
+    for (const role of ['tenant-user', 'tenant-admin', 'tenant-idp-manager'] as UserRole[]) {
+      expect(navRowsForRole(role, tIdentity, allServices, DEFAULT_CONSOLE_URL)).toEqual(
+        expect.not.arrayContaining([expect.objectContaining({ id: 'dashboards' })]),
+      );
+    }
   });
 
   it('Infrastructure section shows up only for admin role and contains instance types, bare metal instance types, and disk images', () => {
