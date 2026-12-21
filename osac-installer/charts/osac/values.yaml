@@ -363,6 +363,18 @@ ui:
   images:
     ui: ghcr.io/osac-project/osac-ui:latest  # PLACEHOLDER -- overwritten at release time by osac-build-and-publish.yaml
 
+# --- Observability dashboards (OSAC-6984) ---
+# Cloud Provider Admin dashboards rendered as Perses resources. Requires the
+# OSAC-6980 metrics pipeline (Thanos store and thanos-query-admin gate).
+observability:
+  dashboards:
+    enabled: false
+    # OpenShift console base URL; the OSAC UI shows the Dashboards link only when set.
+    consoleURL: ""
+    # COO subscription channel pinned for the Perses operator.
+    cooChannel: stable
+    namespace: osac-observability
+
 # --- Metering ---
 metering:
   enabled: false

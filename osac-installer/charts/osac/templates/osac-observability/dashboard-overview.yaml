@@ -1,0 +1,67 @@
+{{- if .Values.observability.dashboards.enabled }}
+apiVersion: perses.dev/v1alpha2
+kind: PersesDashboard
+metadata:
+  name: osac-platform-overview
+  namespace: {{ include "osac.dashboardsNamespace" . }}
+  labels:
+    {{- include "osac.labels" . | nindent 4 }}
+spec:
+  display:
+    name: OSAC platform overview
+  variables:
+    - kind: ListVariable
+      name: stale_seconds
+      defaultValue: "30"
+      plugins:
+        - kind: ListVariable
+          spec:
+            allowMultiple: false
+            values: ["30", "60", "300", "900"]
+  panels:
+    # Control plane: request rate, error ratio, p95 latency, database latency,
+    # event-publish errors, operator reconcile errors (OSAC-6978 catalog).
+    - kind: Panel
+      spec:
+        display:
+          name: Control-plane health
+        plugin:
+          kind: TimeSeriesChart
+      # Rows below are placeholders wired to the catalog queries; each panel
+      # query is completed against the emitted metric names during
+      # implementation of OSAC-6980 collection.
+      queries:
+        - query: sum by (job) (rate(grpc_server_handled_total{visibility="platform"}[5m]))
+    - kind: Panel
+      spec:
+        display:
+          name: Node and hypervisor capacity
+        plugin:
+          kind: TimeSeriesChart
+      queries:
+        - query: sum by (node) (instance:node_cpu_utilisation:rate5m)
+    - kind: Panel
+      spec:
+        display:
+          name: Cluster control-plane health
+        plugin:
+          kind: TimeSeriesChart
+      queries:
+        - query: sum by (cluster) (up{job=~"kube-apiserver|control-plane"})
+    - kind: Panel
+      spec:
+        display:
+          name: Collection health
+        plugin:
+          kind: TimeSeriesChart
+      queries:
+        - query: time() - max by (cluster, job) (timestamp(up))
+    - kind: Panel
+      spec:
+        display:
+          name: Tenants
+        plugin:
+          kind: TableChart
+      queries:
+        - query: count by (namespace) (kubevirt_vm_info)
+{{- end }}

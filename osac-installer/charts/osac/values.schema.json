@@ -1664,6 +1664,41 @@
       },
       "additionalProperties": false
     },
+    "observability": {
+      "type": "object",
+      "description": "OSAC observability dashboards configuration",
+      "properties": {
+        "dashboards": {
+          "type": "object",
+          "description": "Cloud Provider Admin dashboards (Perses via COO); requires the OSAC-6980 pipeline",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Deploy the osac-observability dashboard resources",
+              "default": false
+            },
+            "consoleURL": {
+              "type": "string",
+              "description": "OpenShift console base URL; the OSAC UI shows the Dashboards link only when set",
+              "default": ""
+            },
+            "cooChannel": {
+              "type": "string",
+              "description": "COO subscription channel pinned for the Perses operator",
+              "enum": ["stable"],
+              "default": "stable"
+            },
+            "namespace": {
+              "type": "string",
+              "description": "Namespace for the dashboard resources",
+              "default": "osac-observability"
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "metering": {
       "type": "object",
       "description": "OSAC Metering Service configuration",
