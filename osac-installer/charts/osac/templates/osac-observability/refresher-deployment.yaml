@@ -1,0 +1,74 @@
+{{- if .Values.observability.dashboards.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: osac-perses-token-refresher
+  namespace: {{ include "osac.dashboardsNamespace" . }}
+  labels:
+    {{- include "osac.labels" . | nindent 4 }}
+    app.kubernetes.io/component: token-refresher
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: osac-perses-token-refresher
+  template:
+    metadata:
+      labels:
+        {{- include "osac.labels" . | nindent 8 }}
+        app.kubernetes.io/name: osac-perses-token-refresher
+        app.kubernetes.io/component: token-refresher
+    spec:
+      serviceAccountName: osac-perses-token-refresher
+      containers:
+        - name: refresher
+          image: {{ .Values.observability.dashboards.image | default "ghcr.io/osac-project/osac-ui:latest" }}
+          command: ["/usr/local/bin/osac-perses-token-refresher"]
+          env:
+            - name: TOKEN_URL
+              value: {{ .Values.observability.dashboards.tokenURL | quote }}
+            - name: CLIENT_ID
+              value: "osac-perses"
+            - name: NAMESPACE
+              value: {{ include "osac.dashboardsNamespace" . | quote }}
+            - name: PERSES_DATASOURCE_NAMESPACE
+              value: {{ include "osac.dashboardsNamespace" . | quote }}
+            - name: PERSES_DATASOURCE_NAME
+              value: "osac-thanos"
+            - name: CLIENT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.observability.dashboards.credentialsSecret | default "osac-perses-credentials" }}
+                  key: client-secret
+          ports:
+            - name: metrics
+              containerPort: 8080
+              protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /metrics
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 30
+---
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: osac-perses-token-refresher
+  namespace: {{ include "osac.dashboardsNamespace" . }}
+  labels:
+    {{- include "osac.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: osac-perses-token-refresher
+  endpoints:
+    - port: metrics
+      interval: 30s
+{{- end }}
