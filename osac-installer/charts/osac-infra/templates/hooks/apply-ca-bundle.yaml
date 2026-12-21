@@ -181,6 +181,10 @@ spec:
               value: {{ .Values.osacNamespace | quote }}
             - name: CSI_NAMESPACE
               value: {{ .Values.csiNamespace | quote }}
+            {{- if .Values.observabilityDashboards.enabled }}
+            - name: OBSERVABILITY_NAMESPACE
+              value: {{ .Values.observabilityDashboards.namespace | quote }}
+            {{- end }}
             - name: USE_DEFAULT_CAS
               value: {{ .Values.keycloak.route.publicIngress | quote }}
           volumeMounts:

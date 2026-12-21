@@ -2,19 +2,18 @@
 {{/*
 The COO `monitoring` UIPlugin is shared with COO and other consumers.
 Helm applies this manifest on every install/upgrade; because the object is
-owned by COO, this template sets ONLY spec.monitoring.perses.enabled and
-carries no other fields, so a Helm uninstall or a COO update cannot remove
-fields other consumers set. COO must be installed with channel
-observability.dashboards.cooChannel.
+owned by COO, this template sets ONLY spec.type and spec.monitoring.perses,
+so a Helm uninstall or a COO update cannot remove fields other consumers
+set. COO must be installed with channel observability.dashboards.cooChannel.
 */}}
-apiVersion: console.openshift.io/v1
+apiVersion: observability.openshift.io/v1alpha1
 kind: UIPlugin
 metadata:
   name: monitoring
   labels:
     {{- include "osac.labels" . | nindent 4 }}
-    app.kubernetes.io/part-of: osac-observability
 spec:
+  type: Monitoring
   monitoring:
     perses:
       enabled: true

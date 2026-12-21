@@ -343,6 +343,10 @@ aap:
 ui:
   enabled: true
   externalHostname: ""
+  # OpenShift console URL surfaced to the SPA as CONSOLE_URL; the admin
+  # Dashboards link appears only when set. Keep in sync with
+  # observability.dashboards.consoleURL.
+  consoleURL: ""
   api:
     fulfillment:
       url: https://fulfillment-internal-api:8001
@@ -377,11 +381,9 @@ observability:
     # Keycloak token endpoint for the osac-perses client
     # (e.g. https://keycloak.example.com/realms/osac/protocol/openid-connect/token).
     tokenURL: ""
-    # Secret (key: client-secret) with the osac-perses client credentials.
+    # Secret (keys: client-id, client-secret) with the osac-perses client
+    # credentials. The perses-operator reads it via spec.client.oauth.
     credentialsSecret: osac-perses-credentials
-    # Image for the token refresher; defaults to the OSAC UI image which
-    # ships the osac-perses-token-refresher binary.
-    image: ""
 
 # --- Metering ---
 metering:

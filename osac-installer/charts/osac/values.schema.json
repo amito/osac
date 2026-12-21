@@ -1557,6 +1557,11 @@
           "type": "string",
           "description": "Hostname for the OpenShift Route (auto-assigned if empty)"
         },
+        "consoleURL": {
+          "type": "string",
+          "description": "OpenShift console base URL surfaced to the SPA as CONSOLE_URL; the admin Dashboards navigation item appears only when it is set. Keep in sync with observability.dashboards.consoleURL.",
+          "default": ""
+        },
         "api": {
           "type": "object",
           "description": "Backend API connection settings",
@@ -1700,13 +1705,8 @@
             },
             "credentialsSecret": {
               "type": "string",
-              "description": "Secret (key: client-secret) with the osac-perses client credentials",
+              "description": "Secret (keys: client-id, client-secret) with the osac-perses client credentials",
               "default": "osac-perses-credentials"
-            },
-            "image": {
-              "type": "string",
-              "description": "Image for the token refresher; defaults to the OSAC UI image",
-              "default": ""
             }
           },
           "additionalProperties": false

@@ -146,3 +146,12 @@ certs:
     name: default-ca
   caBundle:
     configMap: ca-bundle
+
+# --- Observability dashboards (OSAC-6984) ---
+# Mirrors observability.dashboards from the osac chart so the CA Bundle hook
+# distributes the trusted CA bundle (including the ingress CA) to the
+# dashboards namespace; the Perses datasource verifies the OSAC-6980
+# thanos-query-admin Route with it.
+observabilityDashboards:
+  enabled: false
+  namespace: osac-observability

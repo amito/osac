@@ -1,6 +1,10 @@
 # This defines the hostname for the OpenShift Route. When not set, the hostname is automatically assigned by OpenShift.
 externalHostname:
 
+# OpenShift console base URL surfaced to the SPA as CONSOLE_URL; the admin
+# Dashboards navigation item appears only when it is set.
+consoleURL: ""
+
 api:
   fulfillment:
     url: https://fulfillment-api:8000

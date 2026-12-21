@@ -18,6 +18,7 @@ CA_BUNDLE_NAME="${CA_BUNDLE_NAME:-ca-bundle}"
 RELEASE_NAMESPACE="${RELEASE_NAMESPACE:-}"
 OSAC_NAMESPACE="${OSAC_NAMESPACE:-osac}"
 CSI_NAMESPACE="${CSI_NAMESPACE:-osac-csi}"
+OBSERVABILITY_NAMESPACE="${OBSERVABILITY_NAMESPACE:-}"
 USE_DEFAULT_CAS="${USE_DEFAULT_CAS:-false}"
 OC=(oc --request-timeout=10s)
 
@@ -169,6 +170,11 @@ EOF
         - "${OSAC_NAMESPACE}"
         - "${CSI_NAMESPACE}"
 EOF
+  if [[ -n "${OBSERVABILITY_NAMESPACE}" ]]; then
+    cat <<EOF
+        - "${OBSERVABILITY_NAMESPACE}"
+EOF
+  fi
 } | oc_run apply -f -
 
 echo "CA Bundle applied."

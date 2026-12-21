@@ -4,6 +4,23 @@
   "description": "Configuration values for OSAC shared infrastructure (Phase 2)",
   "type": "object",
   "properties": {
+    "observabilityDashboards": {
+      "type": "object",
+      "description": "Mirrors observability.dashboards from the osac chart; adds the dashboards namespace to the CA Bundle distribution so the Perses datasource can verify the OSAC-6980 thanos-query-admin Route.",
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Include the dashboards namespace in the CA Bundle distribution",
+          "default": false
+        },
+        "namespace": {
+          "type": "string",
+          "description": "Namespace holding the dashboard resources",
+          "default": "osac-observability"
+        }
+      },
+      "additionalProperties": false
+    },
     "bundledVault": {
       "type": "object",
       "description": "Bundled OpenBao (Vault-compatible) secret store for dev/CI environments. When enabled, deploys a single-replica OpenBao instance in dev mode with emptyDir storage.",
