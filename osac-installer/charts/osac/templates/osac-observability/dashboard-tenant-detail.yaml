@@ -1,0 +1,41 @@
+{{- if .Values.observability.dashboards.enabled }}
+apiVersion: perses.dev/v1alpha2
+kind: PersesDashboard
+metadata:
+  name: osac-tenant-detail
+  namespace: {{ include "osac.dashboardsNamespace" . }}
+  labels:
+    {{- include "osac.labels" . | nindent 4 }}
+spec:
+  display:
+    name: OSAC tenant detail
+  variables:
+    - kind: ListVariable
+      name: tenant
+      plugins:
+        - kind: ListVariable
+          spec:
+            allowMultiple: false
+            value: label_values(kubevirt_vm_info, namespace)
+  panels:
+    - kind: Panel
+      spec:
+        display:
+          name: VMs
+        plugin:
+          kind: TimeSeriesChart
+      queries:
+        - query: count(kubevirt_vm_info{namespace="$tenant"})
+        - query: sum by (namespace) (kubevirt_vm_resource_requests_cpu_cores{namespace="$tenant"})
+        - query: sum by (namespace) (kubevirt_vm_resource_requests_memory_bytes{namespace="$tenant"})
+    - kind: Panel
+      spec:
+        display:
+          name: Volumes
+        plugin:
+          kind: TableChart
+      queries:
+        - query: kube_persistentvolumeclaim_status_phase{namespace="$tenant"}
+        - query: kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace="$tenant"}
+        - query: kubelet_volume_stats_used_bytes{namespace="$tenant"}
+{{- end }}

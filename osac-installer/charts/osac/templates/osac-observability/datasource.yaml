@@ -1,0 +1,28 @@
+{{- if .Values.observability.dashboards.enabled }}
+apiVersion: perses.dev/v1alpha2
+kind: PersesDatasource
+metadata:
+  name: osac-thanos
+  namespace: {{ include "osac.dashboardsNamespace" . }}
+  labels:
+    {{- include "osac.labels" . | nindent 4 }}
+  annotations:
+    osac.openshift.io/refresh-token: "true"
+spec:
+  config:
+    default: true
+    plugin:
+      kind: PrometheusDatasource
+      spec:
+        proxy:
+          kind: HTTPProxy
+          spec:
+            url: https://thanos-query-admin-{{ include "osac.dashboardsNamespace" . }}.{{ .Values.global.clusterDomain }}
+            secret: osac-perses-thanos-token
+  client:
+    tls:
+      enable: true
+      caCert:
+        type: file
+        certPath: /ca/router-ca.crt
+{{- end }}
