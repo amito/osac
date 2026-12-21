@@ -374,6 +374,14 @@ observability:
     # COO subscription channel pinned for the Perses operator.
     cooChannel: stable
     namespace: osac-observability
+    # Keycloak token endpoint for the osac-perses client
+    # (e.g. https://keycloak.example.com/realms/osac/protocol/openid-connect/token).
+    tokenURL: ""
+    # Secret (key: client-secret) with the osac-perses client credentials.
+    credentialsSecret: osac-perses-credentials
+    # Image for the token refresher; defaults to the OSAC UI image which
+    # ships the osac-perses-token-refresher binary.
+    image: ""
 
 # --- Metering ---
 metering:

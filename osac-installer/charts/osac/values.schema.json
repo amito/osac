@@ -1692,6 +1692,21 @@
               "type": "string",
               "description": "Namespace for the dashboard resources",
               "default": "osac-observability"
+            },
+            "tokenURL": {
+              "type": "string",
+              "description": "Keycloak token endpoint for the osac-perses client",
+              "default": ""
+            },
+            "credentialsSecret": {
+              "type": "string",
+              "description": "Secret (key: client-secret) with the osac-perses client credentials",
+              "default": "osac-perses-credentials"
+            },
+            "image": {
+              "type": "string",
+              "description": "Image for the token refresher; defaults to the OSAC UI image",
+              "default": ""
             }
           },
           "additionalProperties": false
