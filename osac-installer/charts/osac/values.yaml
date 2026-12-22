@@ -344,8 +344,10 @@ ui:
   enabled: true
   externalHostname: ""
   # OpenShift console URL surfaced to the SPA as CONSOLE_URL; the admin
-  # Dashboards link appears only when set. Keep in sync with
-  # observability.dashboards.consoleURL.
+  # Dashboards link appears only when set. Point at the Perses dashboards
+  # page, not the console root, or users land on the legacy CMO page:
+  # https://<console>/monitoring/v2/dashboards/view?project=<namespace>.
+  # Keep in sync with observability.dashboards.consoleURL.
   consoleURL: ""
   api:
     fulfillment:
