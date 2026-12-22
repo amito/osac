@@ -101,7 +101,7 @@ spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: count by (namespace) (kubevirt_vm_info)
+                    query: count by (osac_tenant, osac_project) (kubevirt_vm_info{osac_tenant!=""})
     layouts:
       - kind: Grid
         spec:
