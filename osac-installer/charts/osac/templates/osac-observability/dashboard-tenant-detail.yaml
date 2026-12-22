@@ -15,11 +15,11 @@ spec:
     variables:
       - kind: ListVariable
         spec:
-          name: tenant
+          name: osac_tenant
           allowAllValue: false
           allowMultiple: false
           display:
-            name: Tenant
+            name: Tenant (organization)
             hidden: false
           plugin:
             kind: PrometheusLabelValuesVariable
@@ -27,9 +27,26 @@ spec:
               datasource:
                 kind: PrometheusDatasource
                 name: osac-thanos
-              labelName: namespace
+              labelName: osac_tenant
               matchers:
-                - '{__name__="kubevirt_vm_info"}'
+                - '{__name__="kubevirt_vm_info",osac_tenant!=""}'
+      - kind: ListVariable
+        spec:
+          name: osac_project
+          allowAllValue: true
+          allowMultiple: false
+          display:
+            name: Project
+            hidden: false
+          plugin:
+            kind: PrometheusLabelValuesVariable
+            spec:
+              datasource:
+                kind: PrometheusDatasource
+                name: osac-thanos
+              labelName: osac_project
+              matchers:
+                - '{__name__="kubevirt_vm_info",osac_tenant=~"$osac_tenant"}'
     panels:
       vms:
         kind: Panel
@@ -45,19 +62,19 @@ spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: count(kubevirt_vm_info{namespace="$tenant"})
+                    query: count by (namespace) (kubevirt_vm_info{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"})
             - kind: TimeSeriesQuery
               spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: sum by (namespace) (kubevirt_vm_resource_requests_cpu_cores{namespace="$tenant"})
+                    query: sum by (namespace) (kubevirt_vm_resource_requests_cpu_cores{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"})
             - kind: TimeSeriesQuery
               spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: sum by (namespace) (kubevirt_vm_resource_requests_memory_bytes{namespace="$tenant"})
+                    query: sum by (namespace) (kubevirt_vm_resource_requests_memory_bytes{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"})
       volumes:
         kind: Panel
         spec:
@@ -72,19 +89,19 @@ spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: kube_persistentvolumeclaim_status_phase{namespace="$tenant"}
+                    query: kube_persistentvolumeclaim_status_phase{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"}
             - kind: TimeSeriesQuery
               spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: kube_persistentvolumeclaim_resource_requests_storage_bytes{namespace="$tenant"}
+                    query: kube_persistentvolumeclaim_resource_requests_storage_bytes{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"}
             - kind: TimeSeriesQuery
               spec:
                 plugin:
                   kind: PrometheusTimeSeriesQuery
                   spec:
-                    query: kubelet_volume_stats_used_bytes{namespace="$tenant"}
+                    query: kubelet_volume_stats_used_bytes{osac_tenant=~"$osac_tenant",osac_project=~"$osac_project"}
     layouts:
       - kind: Grid
         spec:
