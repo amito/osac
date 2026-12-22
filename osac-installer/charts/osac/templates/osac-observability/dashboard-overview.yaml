@@ -19,6 +19,9 @@ spec:
           allowAllValue: false
           allowMultiple: false
           defaultValue: "30"
+          display:
+            name: Stale after (seconds)
+            hidden: false
           plugin:
             kind: StaticListVariable
             spec:
@@ -90,7 +93,7 @@ spec:
           display:
             name: Tenants
           plugin:
-            kind: TableChart
+            kind: Table
             spec: {}
           queries:
             - kind: TimeSeriesQuery
@@ -112,29 +115,29 @@ spec:
               width: 12
               height: 6
               content:
-                $ref: "#/spec/config/panels/control-plane-health"
+                $ref: "#/spec/panels/control-plane-health"
             - x: 12
               y: 0
               width: 12
               height: 6
               content:
-                $ref: "#/spec/config/panels/node-capacity"
+                $ref: "#/spec/panels/node-capacity"
             - x: 0
               y: 6
               width: 12
               height: 6
               content:
-                $ref: "#/spec/config/panels/cluster-health"
+                $ref: "#/spec/panels/cluster-health"
             - x: 12
               y: 6
               width: 12
               height: 6
               content:
-                $ref: "#/spec/config/panels/collection-health"
+                $ref: "#/spec/panels/collection-health"
             - x: 0
               y: 12
               width: 24
               height: 6
               content:
-                $ref: "#/spec/config/panels/tenants"
+                $ref: "#/spec/panels/tenants"
 {{- end }}
