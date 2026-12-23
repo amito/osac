@@ -370,3 +370,57 @@ VM totals. Stop inventory and verify new attributed samples cease while
 raw samples continue; restore inventory and check warm-up again.
 Run `bash osac-installer/scripts/test-observability-rules.sh` with Helm,
 yq v4 and promtool for offline checks.
+
+## Standalone-to-ACM cutover and rollback (live checks unverified)
+
+Do not upgrade a standalone release to ACM in place, disable it as a migration
+shortcut, or apply an offline render with pruning. Use a separate sandbox hub
+and release. Helm live lookups reject legacy writers, standalone inventory and
+PVCs in osac-observability; offline rendering cannot perform those checks.
+The pre-upgrade hook also refuses an existing or unreadable Receive StatefulSet.
+Neither check proves history is recoverable.
+
+1. Freeze reconciliation. Save Helm values, revision, manifest, monitoring
+   ConfigMaps, CA references, gate routes and datasource settings securely.
+   Compare the old inventory with the proposed render and GitOps prune list.
+   Record StatefulSet PVC retention, bound PV reclaim policies, snapshots,
+   bucket lifecycle and restore owners. Require retained volumes and tested
+   restores, retained bucket access and a working historical standalone gate.
+   Do not prune, uninstall, delete buckets or reclaim PVCs. Reclamation requires
+   a separate operator decision after the retention window and restore review.
+2. With approval, exercise two managed virt-clusters with independent owners
+   and known VM totals. Export HUB_CONTEXT, CONTEXT_A, CONTEXT_B, HTTPS API
+   bases MCO_URL, PLATFORM_URL and PROVIDER_URL (before `/api/v1`), and
+   MCO_AUTH, PLATFORM_AUTH, PROVIDER_AUTH as paths to separate protected curl
+   header files for the auditor and two personas. Use trusted TLS roots.
+   Set HISTORY_TIME to a Unix timestamp before a known ownership transfer,
+   MAX_LAG_SECONDS to the agreed bound, RAW_QUERY to the equivalent raw VM
+   total scoped to the two clusters, and CAPACITY_QUERY to the deployment's
+   ingestion rate expression. Run `bash osac-installer/scripts/test-observability-acm.sh`
+   from the repository root; repeat with rule evaluation duration as CAPACITY_QUERY.
+   Compare both to baseline and agreed limits. Inspect generated Prometheus and
+   agent destinations for duplicate writes even under different names. Compare
+   raw and derived totals at aligned times, check source-to-hub lag as well as
+   rule freshness, and confirm old samples retain their original tenant/project.
+   Check missing, stale and conflicting ownership suppress attribution.
+3. In Perses use each admin's own effective identity through its gate only.
+   Compare panels and direct instant/range queries, grouping, label values,
+   series and metadata against the persona allowlist. Check forbidden families,
+   anonymous and tenant access cannot reveal restricted data or bypass the gate
+   via another datasource. Never configure a shared privileged datasource.
+   Missing evidence, unexpected visibility or discontinuity blocks retirement.
+4. Only after replacement collection and ownership continuity are verified,
+   compare both `osac` entries with the saved release and confirm exclusive
+   ownership and the exact prior stamper URL. Stop on ambiguity. In an approved
+   one-off in-cluster Job with get/update on only the two monitoring ConfigMaps,
+   run `/remote-write-config` with `OBSERVABILITY_ENABLED=false`,
+   `OBS_RECEIVE_URL` set to that exact URL and
+   `OBS_ACM_CUTOVER=replacement-and-ownership-verified`. This is an operator
+   attestation, not automatic discovery. Updates are sequential; inspect both
+   after any interruption. Repeating cleanup is safe. Keep old storage online.
+5. Rehearse rollback: restore the original standalone values and enabled
+   remote-write Job against the retained stack, reconcile the saved writer
+   settings without overwriting concurrent changes, and restore the old gate
+   routes and Perses datasource. Verify both fresh samples and pre-cutover
+   history with each persona before resuming reconciliation. Leave shared
+   ACM resources untouched. Record evidence and unresolved checks separately.

@@ -57,7 +57,14 @@
       {{- end -}}
     {{- end -}}
   {{- end -}}
-  {{- if lookup "v1" "Secret" "openshift-user-workload-monitoring" "osac-observability-uwm-ca" -}}
+  {{- if eq $backend "acm" -}}
+    {{- if $job -}}
+      {{- fail "legacy osac remoteWrite found: verify replacement collection and follow the operator cutover procedure" -}}
+    {{- end -}}
+    {{- if or (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-receive") (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-store") (lookup "apps/v1" "Deployment" "osac-observability" "thanos-query") ((lookup "v1" "PersistentVolumeClaim" "osac-observability" "").items) -}}
+      {{- fail "standalone inventory or PVCs present: in-place ACM migration blocked; use a parallel sandbox" -}}
+    {{- end -}}
+  {{- else if lookup "v1" "Secret" "openshift-user-workload-monitoring" "osac-observability-uwm-ca" -}}
     {{- $job = true -}}
   {{- end -}}
 {{- end -}}
@@ -254,9 +261,7 @@ spec:
             - /remote-write-config
           env:
             # The binary upserts the remote-write target when this is true and
-            # removes only OSAC's own keys when false. The Job renders in ACM
-            # mode only for that cleanup, so this is the standalone answer,
-            # not the global switch.
+            # removes only OSAC's own keys when false. ACM never runs this Job.
             - name: OBSERVABILITY_ENABLED
               value: {{ and $enabled (eq $backend "standalone") | quote }}
             - name: OBS_PLATFORM_NAMESPACES

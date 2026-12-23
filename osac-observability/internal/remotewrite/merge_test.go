@@ -17,6 +17,13 @@ const (
 	testNamespace  = "(osac|osac-csi|osac-observability)"
 )
 
+func TestCutoverRejectsUnexpectedDestination(t *testing.T) {
+	data := "prometheusK8s: {remoteWrite: [{name: osac, url: https://other}]}"
+	if out, err := RemoveWriter([]byte(data), "prometheusK8s", testReceiveURL); err == nil || string(out) != data {
+		t.Fatalf("expected unchanged input and conflict, got %s, %v", out, err)
+	}
+}
+
 func testOptions(enabled bool) Options {
 	return Options{
 		Enabled:            enabled,

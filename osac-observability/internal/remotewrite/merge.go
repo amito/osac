@@ -126,6 +126,42 @@ func MergeUserWorkload(current []byte, opts Options) ([]byte, error) {
 	return out, nil
 }
 
+// RemoveWriter retires only a confirmed standalone destination. Unlike disable,
+// cutover leaves external labels and trust material available for rollback.
+func RemoveWriter(current []byte, section, priorURL string) ([]byte, error) {
+	doc, err := decode(current)
+	if err != nil || doc == nil {
+		return current, err
+	}
+	prom := mappingValue(doc.Content[0], section)
+	entries := mappingValue(prom, "remoteWrite")
+	if entries == nil {
+		return current, nil
+	}
+	if entries.Kind != yaml.SequenceNode {
+		return current, fmt.Errorf("%s.remoteWrite is not a sequence", section)
+	}
+	index := -1
+	for i, entry := range entries.Content {
+		if scalarValue(entry, "name") != "osac" {
+			continue
+		}
+		if index >= 0 || priorURL == "" || scalarValue(entry, "url") != priorURL {
+			return current, fmt.Errorf("%s.remoteWrite: ambiguous osac writer or unexpected destination", section)
+		}
+		index = i
+	}
+	if index < 0 {
+		return current, nil
+	}
+	if len(entries.Content) == 1 {
+		deleteKey(prom, "remoteWrite")
+	} else {
+		entries.Content = append(entries.Content[:index], entries.Content[index+1:]...)
+	}
+	return yaml.Marshal(doc)
+}
+
 func decode(current []byte) (*yaml.Node, error) {
 	if len(bytes.TrimSpace(current)) == 0 {
 		return nil, nil

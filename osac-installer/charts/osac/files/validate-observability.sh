@@ -121,23 +121,12 @@ if [ "${backend}" = "acm" ]; then
     fail "observability query CA ConfigMap \"${acm_query_ca_config_map}\" was not found in namespace \"${namespace}\""
   fi
 
-  # A live switch from a deployed standalone stack is unsafe: retiring Receive
-  # strands the platform's remote write and the history in the local store,
-  # and no safe cutover procedure exists yet (task 7). The standalone stack
-  # is present exactly when its Receive StatefulSet is; an ACM-mode render
-  # never creates it, so a leftover copy means this release is switching.
-  # The probe must be decidable: a clean NotFound proves nothing is deployed,
-  # while any other failure cannot distinguish a live stack from an absent
-  # one, so the gate fails closed and names the cutover procedure instead of
-  # guessing.
-  receive_status=0
-  receive_output=$(oc get statefulset thanos-receive -n "${namespace}" -o name 2>&1) || receive_status=$?
-  if [ "${receive_status}" -eq 0 ]; then
-    fail "refusing the unsafe live switch to the ACM backend: the standalone Thanos stack is still deployed; run the documented standalone-to-ACM cutover procedure"
-  fi
-  if ! printf '%s\n' "${receive_output}" | grep -q "NotFound"; then
-    printf '%s\n' "${receive_output}" >&2
+  # Only an authoritative absence is safe; never parse error text as NotFound.
+  if ! receive_output=$(oc get statefulset thanos-receive -n "${namespace}" --ignore-not-found -o name); then
     fail "could not determine whether the standalone Thanos stack is deployed; run the documented standalone-to-ACM cutover procedure instead of switching live"
+  fi
+  if [ -n "${receive_output}" ]; then
+    fail "refusing the unsafe live switch to the ACM backend: the standalone Thanos stack is still deployed; run the documented standalone-to-ACM cutover procedure"
   fi
 fi
 

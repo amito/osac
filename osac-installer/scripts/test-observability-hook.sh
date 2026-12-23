@@ -73,19 +73,10 @@ case "$*" in
       exit 1
     fi
     ;;
-  "get statefulset thanos-receive -n osac-observability -o name")
+  "get statefulset thanos-receive -n osac-observability --ignore-not-found -o name")
     case "${STUB_STANDALONE_RECEIVE:-absent}" in
-      deployed)
-        echo 'statefulset.apps/thanos-receive'
-        ;;
-      forbidden)
-        echo 'Error from server (Forbidden): statefulsets "thanos-receive" is forbidden' >&2
-        exit 1
-        ;;
-      *)
-        echo 'Error from server (NotFound): statefulsets "thanos-receive" not found' >&2
-        exit 1
-        ;;
+      deployed) echo statefulset.apps/thanos-receive ;;
+      forbidden|timeout) echo 'NotFound proxy error' >&2; exit 1 ;;
     esac
     ;;
   "get --raw /apis/cert-manager.io/v1")
@@ -316,4 +307,8 @@ expect_exit acm-validated 0 \
   STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
   STUB_CERTMANAGER=served
 
+expect_exit acm-inconclusive-inventory 1 'could not determine' \
+  OBS_BACKEND=acm OBS_ACM_QUERY_URL=https://hub.example \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca OBS_ACM_QUERY_TOKEN_AUDIENCE=osac \
+  STUB_NAMESPACE=present STUB_CA_CONFIGMAP=present STUB_STANDALONE_RECEIVE=timeout
 echo 'Observability prerequisite gate checks passed.'
