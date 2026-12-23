@@ -604,6 +604,10 @@ acm_preflight_role="${TMP_DIR}/acm-preflight-clusterrole.yaml"
 extract_kind_name "${acm}" ClusterRole osac-observability-preflight >"${acm_preflight_role}"
 require "${acm_preflight_role}" 'resources: ["statefulsets"]'
 require "${acm_preflight_role}" 'resourceNames: ["thanos-receive"]'
+# The gate reads the query CA ConfigMap under this ServiceAccount; without
+# the grant the read is Forbidden and misreported as a missing ConfigMap.
+require "${acm_preflight_role}" 'resources: ["configmaps"]'
+require "${acm_preflight_role}" 'resourceNames: ["acm-query-ca"]'
 reject "${acm_preflight_role}" 'resources: ["secrets"]'
 # Standalone keeps its Secret grant and no probe grant.
 extract_kind_name "${enabled}" ClusterRole osac-observability-preflight >"${preflight_role}"

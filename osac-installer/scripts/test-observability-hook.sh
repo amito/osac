@@ -303,10 +303,11 @@ expect_exit acm-live-switch-unknown-state 1 \
   STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
   STUB_STANDALONE_RECEIVE=forbidden
 
-# The legacy write target must be gone in ACM mode: an upgrade that keeps
-# pointing platform Prometheus at the retired stamper would silently drop
-# every write.
-expect_exit acm-legacy-write-target-removed 0 \
+# The gate's ACM happy path: prerequisites set, namespace present, CA
+# ConfigMap found, no standalone stack deployed. The remote-write cleanup
+# itself is not exercised here: the Job renders only through an in-cluster
+# lookup that `helm template` cannot reach, so the render test covers it.
+expect_exit acm-validated 0 \
   'observability prerequisites validated' \
   OBS_BACKEND=acm \
   OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \

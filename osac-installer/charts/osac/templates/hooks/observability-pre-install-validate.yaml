@@ -67,6 +67,13 @@ rules:
     resources: ["statefulsets"]
     resourceNames: ["thanos-receive"]
     verbs: ["get"]
+  # The gate requires the query CA ConfigMap before the gates start;
+  # without this grant the read comes back Forbidden and the gate
+  # misreports an existing ConfigMap as missing.
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames: [{{ $acm.queryCAConfigMap | default "" | quote }}]
+    verbs: ["get"]
   {{- end }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
