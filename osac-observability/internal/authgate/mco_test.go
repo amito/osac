@@ -3,7 +3,7 @@ package authgate
 import (
 	"crypto/x509"
 	"encoding/pem"
-	"github.com/osac-project/osac/osac-observability/internal/queryscope"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -11,6 +11,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/prometheus/prometheus/promql/parser"
+
+	"github.com/osac-project/osac/osac-observability/internal/queryscope"
 )
 
 func TestMCOUpstream(t *testing.T) {
@@ -38,6 +42,37 @@ func TestMCOUpstream(t *testing.T) {
 			t.Error(err)
 		}
 		w.Header().Set("Seen", strings.Join([]string{r.Method, r.URL.Path, r.Header.Get("Authorization"), r.Form.Get("query"), strings.Join(r.Form["match[]"], ",")}, " "))
+		for _, selector := range r.Form["match[]"] {
+			matchers, err := parser.NewParser(parser.Options{}).ParseMetricSelector(selector)
+			if err != nil {
+				t.Error(err)
+				return
+			}
+		fixtures:
+			for _, series := range []map[string]string{
+				{"__name__": "up", "visibility": "platform", "job": "api", "platform_only": "a"},
+				{"__name__": "other", "visibility": "provider", "job": "billing", "provider_only": "b"},
+				{"__name__": "other", "job": "unknown", "unclassified": "c"},
+			} {
+				for _, matcher := range matchers {
+					if !matcher.Matches(series[matcher.Name]) {
+						continue fixtures
+					}
+				}
+				switch r.URL.Path {
+				case "/tenant/api/v1/labels":
+					for _, name := range []string{"platform_only", "provider_only", "unclassified"} {
+						if series[name] != "" {
+							fmt.Fprintln(w, name)
+						}
+					}
+				case "/tenant/api/v1/series":
+					fmt.Fprintln(w, series["__name__"], series["job"])
+				case "/tenant/api/v1/label/job/values":
+					fmt.Fprintln(w, series["job"])
+				}
+			}
+		}
 	}))
 	defer srv.Close()
 	save(ca, string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: srv.Certificate().Raw})))
@@ -62,7 +97,7 @@ func TestMCOUpstream(t *testing.T) {
 		return g
 	}
 	cpa, cia := build(""), build("platform")
-	send := func(g *Gate, method, path string, status int) string {
+	send := func(g *Gate, method, path string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/v1/"+path, nil)
 		if status != 401 {
@@ -75,17 +110,27 @@ func TestMCOUpstream(t *testing.T) {
 		if w.Code != status {
 			t.Fatalf("%s: %d want %d", path, w.Code, status)
 		}
-		return w.Header().Get("Seen")
+		return w
 	}
-	for _, path := range []string{"query", "query_range", "labels", "series", "label/job/values"} {
-		method, params, n := "GET", "?match[]=provider_only&match[]=unclassified", 2
+	// The unscoped CPA also sees an unlabeled fixture if the tenant contains one.
+	metadata := map[string][2]string{
+		"labels":           {"platform_only\nprovider_only\nunclassified\n", "platform_only\n"},
+		"series":           {"up api\nother billing\nother unknown\n", "up api\n"},
+		"label/job/values": {"api\nbilling\nunknown\n", "api\n"},
+	}
+	for round, path := range []string{"query", "query_range", "labels", "series", "label/job/values"} {
+		method, params, n := "GET", "?match[]=up&match[]=other", 2
 		if strings.HasPrefix(path, "query") {
 			method, params, n = "POST", "?query=up", 1
 		}
 		for i, g := range []*Gate{cpa, cia} {
-			credential := []string{"one", "two"}[i]
+			credential := []string{"one", "two"}[round%2]
 			save(token, credential)
-			seen := send(g, method, path+params, 200)
+			response := send(g, method, path+params, 200)
+			if want, ok := metadata[path]; ok && response.Body.String() != want[i] {
+				t.Errorf("%s role %d: got %q, want %q", path, i, response.Body.String(), want[i])
+			}
+			seen := response.Header().Get("Seen")
 			if !strings.HasPrefix(seen, method+" /tenant/api/v1/"+path+" Bearer "+credential+" ") || strings.Count(seen, `visibility="platform"`) != n*i {
 				t.Error(seen)
 			}
