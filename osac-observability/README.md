@@ -210,6 +210,18 @@ UNVERIFIED, needs the approved sandbox and the platform owners:
 - Exercise all five operations listed above through the confirmed
   endpoint with that identity; record status codes, response shapes and
   any endpoint that is not served.
+- Task 6 (UNVERIFIED): only use this configuration if the hub accepts
+  audience-bound bearer tokens. Grant query-only hub access to `osac-acm-query`
+  and `thanos-query-admin-openshift` in the observability namespace. Supply
+  `ca.crt` in `queryCAConfigMap`. Confirm the host and port of `queryURL`
+  (443 unless specified) before restricting egress; retain DNS, issuer and
+  API connectivity. Restart both deployments after CA changes.
+- Repeat all five operations through both Routes, alternating identities.
+  Check 401 without credentials and authenticated `/api/v1/targets` rejection
+  (501 at the allowlist; the scoped OpenShift gate returns 400 first).
+  Include repeated selectors and verify provider-only and unclassified
+  metadata never reach infrastructure admins. The provider gate remains
+  unscoped: confirm the upstream tenant contains only authorized data.
 - Verify the hub evaluates cross-cluster joins: query a join of one
   series from each of two managed clusters on the identity labels and
   confirm the result.
