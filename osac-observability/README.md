@@ -105,6 +105,33 @@ UNVERIFIED, needs the approved sandbox. A future engineer runs:
 Gates: task 1 (preflight validation of required APIs) and task 2
 (MonitoringStack and `monitoring.rhobs/v1` ServiceMonitors).
 
+#### ACM role federation (UNVERIFIED, task 4)
+
+In `global.observability.acm.collection.clusterIDs` list verified ClusterVersion
+UUIDs under `virt`, `caas` (hosts only) and `bmaas`. Check the ManagedCluster
+`clusterID` label matches and bind the relevant managed cluster sets to
+`open-cluster-management-observability`. Only administrators may set these
+labels: set `osac.openshift.io/metrics-ROLE=true` for each intended role,
+including `hub` on local-cluster. Never label guests. Inspect PlacementDecisions
+for exactly the intended cluster per Placement before activation.
+
+For each OSAC Placement in that namespace reference the same-name
+`monitoring.rhobs` `scrapeconfigs` resource in the corresponding shared
+ClusterManagementAddOn install strategy placement configs. Never attach an
+unbound profile (no matching Placement). Preserve default hub infrastructure
+collection. Compare existing matchers first: exclude any overlapping families
+using `global.observability.collection.dropMetricFamilies`; an empty keep
+list selects the explicit role ranges, not additional ACM defaults. Keep
+owner names in any allowlist. Do not expose default jobs through OSAC
+unless their attribution and visibility are independently enforced.
+
+Verify COO service, scrape class and API against the installed versions.
+Compare source and hub samples for an application counter, VM, PVC, hosted
+control plane and bare metal host: check one result per resource after HA
+deduplication, timestamp within two collection intervals, matching workload
+UUID and provider-only ownership with target UUID distinct from hub ID.
+Check unrelated fleet jobs and targets remain unchanged.
+
 #### A1 runbook: COO collection live verification (task 2)
 
 UNVERIFIED live-verification runbook for task 2 (collect OSAC applications

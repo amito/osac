@@ -104,6 +104,9 @@ global:
       # authenticate to the hub with. Required when backend is acm.
       queryTokenAudience: ""
       collection:
+        # Trusted ClusterVersion UUIDs per platform role. Empty profiles
+        # remain unbound; never infer identity from a federated sample.
+        clusterIDs: {}
         # Local retention of the COO MonitoringStack Prometheus that collects
         # OSAC application metrics in ACM mode. The hub keeps the long-term
         # history, so this is only a scrape buffer sized above the task-0
