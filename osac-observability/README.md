@@ -321,3 +321,35 @@ UNVERIFIED, needs the approved sandbox and the platform owners:
   attribution approach must be revised before task 5.
 
 Gates: tasks 2, 4, 5 and 7.
+
+### ACM attribution rules
+
+| Input | Provider-only recording | Unit |
+| --- | --- | --- |
+| `kubevirt_vmi_memory_resident_bytes` | `osac:vm_memory_resident_bytes` | bytes |
+| `kubevirt_vmi_cpu_usage_seconds_total` | `osac:vm_cpu_usage_cores:rate5m` | cores |
+| `kubelet_volume_stats_used_bytes` | `osac:volume_used_bytes` | bytes |
+
+Each minute, `osac:vm_owner:unique` and `osac:volume_owner:unique` require
+one distinct owner (including UID when available) in the last minute per
+workload cluster, namespace and name or persistentvolumeclaim. Six consecutive
+observations of the same identity cover the five-minute rate window. Gaps,
+conflicts and changes restart warm-up. Gauges use the latest minute; CPU
+uses reset-aware rates before summing. PVC ownership is fixture-only until
+inventory has trusted placement. No verified hosted-control-plane join or
+host allocation history is available. Node samples are never distributed.
+
+**UNVERIFIED — operator runbook.** Before registration confirm source timestamps
+survive federation, inventory arrives at least once per minute, Thanos
+deduplicates replica samples and the ruler can read earlier recordings.
+Confirm raw names and keys against the catalog. In
+`open-cluster-management-observability`, register the OSAC-owned ConfigMap
+`osac-attribution-rules` (`custom_rules.yaml`) with `observability-thanos-rule`
+using the installed MCO version's custom rules procedure. If it requires a
+shared ConfigMap, merge only the OSAC group into its managed configuration,
+preserving other groups. Check rule health and after warm-up compare
+`sum by (osac_tenant,osac_project) (osac:vm_memory_resident_bytes)` with known
+VM totals. Stop inventory and verify new attributed samples cease while
+raw samples continue; restore inventory and check warm-up again.
+Run `bash osac-installer/scripts/test-observability-rules.sh` with Helm,
+yq v4 and promtool for offline checks.
