@@ -25,3 +25,211 @@ Routes to five Prometheus endpoints.
 Both ship in the `osac-observability` image built from `Containerfile`.
 
 For development, see `AGENTS.md` and run `make test`.
+
+## ACM backend assumptions (task 0 verification record)
+
+Recorded 2026-12-23. The ACM migration plan gates all downstream work on
+proving the integration assumptions against a hub with managed
+virt-clusters. No such sandbox was available or approved for this record
+(full2 has no ACM hub since MCO removal), so this section records what the
+Red Hat documentation supports and marks every cluster-dependent item
+UNVERIFIED. Per the plan, unavailable dependencies are unverified, not
+passing: tasks 1 through 7 must not treat any UNVERIFIED item as
+confirmed. Nothing below was observed on a cluster and no cluster output
+is quoted; every cited page was read on the recorded date, except the
+two known-issue pages, which are cited by title only and marked as such.
+
+### A1. Served APIs and operator versions
+
+What the documentation supports:
+
+- Enabling the multicluster observability add-on (MCOA) requires the
+  Cluster Observability Operator (COO) on the hub and enables the
+  `platform` (required) and `userWorkloads` (optional) capabilities on
+  `MultiClusterObservability`. With both enabled, the operator stops
+  deploying the metrics collectors to managed clusters and the
+  `multicluster-observability-addon-manager` deploys collectors from a
+  hub-defined `PrometheusAgent`.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_enable_mcoa
+- Custom collection is configured through `ScrapeConfig` resources in
+  `open-cluster-management-observability`, labeled
+  `app.kubernetes.io/component: platform-metrics-collector` or
+  `user-workload-metrics-collector`, referenced from the
+  `ClusterManagementAddOn` placements. The default configuration
+  resources are `PrometheusAgent`, `ScrapeConfigs` and
+  `PrometheusRules`; one `PrometheusAgent` exists per placement while
+  the default `ScrapeConfigs` and `PrometheusRules` are common to all
+  placements.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_mcoa_add_custom_metrics
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_mcoa_config_apis
+- API groups are inconsistent across the ACM 5.0 pages. The
+  custom-metrics and configure-APIs pages show `ScrapeConfig` as
+  `monitoring.rhobs/v1alpha1`; the federate-from-COO page shows a
+  `monitoring.coreos.com/v1alpha1` example. `PrometheusRule` uses the
+  `monitoring.coreos.com` group per the configure-APIs page. Only the
+  served CRDs settle which group and version a manifest may use.
+- The COO federation path is a pull: the user-workload `ScrapeConfig`
+  targets the COO `MonitoringStack` Prometheus service (the example
+  uses `my-monitoring-stack.my-monitoring-ns.svc:9090`) with
+  `metricsPath: /federate`; by default user workload metrics federate
+  from the OpenShift Prometheus user-workload instance.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_mcoa_federate
+- UWM: the federate page lists "user workload monitoring is enabled on
+  your managed cluster" and "user workload monitoring is enabled in the
+  `MultiClusterObservability` custom resource" as prerequisites. No page
+  read describes turning UWM off, so the plan's rule stands: OSAC stops
+  using UWM for its own scrapes but does not disable UWM cluster-wide.
+
+UNVERIFIED, needs the approved sandbox. A future engineer runs:
+
+- `oc api-resources | grep -E 'monitoring.rhobs|monitoring.coreos'` on
+  the hub and one managed virt-cluster; confirm `MonitoringStack`,
+  `ScrapeConfig`, `ServiceMonitor` and `PrometheusRule` are served and
+  record the served groups and versions, resolving the API-group
+  inconsistency above.
+- `oc explain <resource>` for each served resource; record the fields
+  tasks 2 through 5 rely on (selectors, `scrapeClass`, intervals).
+- `oc get csv -A` filtered for `cluster-observability`,
+  `advanced-cluster` and `multicluster-engine`, plus the hub image
+  tags; record the installed versions. ACM 5.0 documentation is the
+  reference, not a support floor.
+- `oc get managedcluster local-cluster -o yaml`, then read the
+  multicluster-observability-addon ClusterManagementAddOn placements
+  with `oc get cma multicluster-observability-addon -o yaml`; confirm
+  hub local-cluster participation in the placements OSAC will use for
+  hub collection.
+- `oc -n openshift-monitoring get cm cluster-monitoring-config -o yaml`
+  on a managed virt-cluster; record the UWM state and whether the COO
+  federation path works there without enabling UWM.
+
+Gates: task 1 (preflight validation of required APIs) and task 2
+(MonitoringStack and `monitoring.rhobs/v1` ServiceMonitors).
+
+### A2. Query endpoint contract
+
+What the documentation supports:
+
+- The documented external query path is the `rbac-query-proxy` route in
+  `open-cluster-management-observability`, reached with an OpenShift
+  OAuth bearer token for a user or service account that has permission
+  to get namespaces, trusting the default ingress CA. The page shows
+  `https://${PROXY_ROUTE_URL}/api/v1/query?query=<PromQL>` and states
+  the expression is standard PromQL.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-use_observability
+- The same page's "About this task" describes mutual TLS for the
+  observability external API but gives no mTLS procedure, does not
+  enumerate which of the OSAC gate's five operations
+  (`/api/v1/query`, `/api/v1/query_range`, `/api/v1/series`,
+  `/api/v1/labels`, `/api/v1/label/<name>/values`) the route serves,
+  and does not document a tenant path, a service-identity audience, or
+  partial-response and caching semantics. ACM 5.0 also lists a known
+  issue titled "Limitations for custom managed cluster Observatorium
+  API or Alertmanager URLs"; its body was not read.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/whats_new-acm_limits_custom_obs_urls
+- Hub rules: custom recording and alerting rules are added as
+  `custom_rules.yaml` data on the observability resource;
+  `observability-thanos-rule` reloads on change and the default rules
+  live in `observability-thanos-rule-default-rules`. The page does not
+  say how OSAC-owned groups coexist with other teams' groups.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_custom_rules
+
+UNVERIFIED, needs the approved sandbox and the platform owners:
+
+- With the platform owners, confirm the authenticated, supported query
+  endpoint, its CA, a dedicated read-only service identity, the tenant
+  path and the required permissions. Record whether the boundary is
+  `rbac-query-proxy` with a bearer token or the Observatorium API with
+  mTLS; task 1 wires `acm.queryURL`, `queryCAConfigMap` and
+  `queryTokenAudience` from this answer and must use only the confirmed
+  mechanism.
+- Exercise all five operations listed above through the confirmed
+  endpoint with that identity; record status codes, response shapes and
+  any endpoint that is not served.
+- Verify the hub evaluates cross-cluster joins: query a join of one
+  series from each of two managed clusters on the identity labels and
+  confirm the result.
+- Verify OSAC rules coexist: add one OSAC-prefixed rule group through
+  the documented mechanism and confirm the default groups and any
+  other teams' groups remain present and evaluating.
+
+Gates: task 1 (ACM-mode prerequisite values) and task 6 (both admin
+gates routed to MCO).
+
+### A3. Placement to cluster identity and resource labels
+
+What the documentation supports is thin:
+
+- The pages read show federated series carry cluster identity labels:
+  the custom-rules example groups by `$labels.cluster` and
+  `$labels.clusterID`, and the relabel example drops labels named
+  `managed_cluster` and `id`.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_mcoa_relabel
+- No page read maps an OSAC `ComputeInstance` placement to the ACM
+  cluster identity, documents the label names on KubeVirt VM, PVC or
+  hosted-control-plane families, or mentions federation renames such
+  as `exported_namespace`. Nothing may be inferred from resource names.
+
+UNVERIFIED, needs the approved sandbox. A future engineer:
+
+- Takes a real `ComputeInstance`, resolves its VM reference and hosting
+  cluster from the placement source, and locates the corresponding hub
+  series. Records the authoritative mapping from the OSAC placement to
+  a stable ACM cluster ID (`cluster`, `clusterID`, `managed_cluster`
+  or another label) and the actual label names on the VM, PVC and
+  hosted-control-plane metric families.
+- Compares source-side labels with hub-side labels for the same series
+  and records any federation renames, specifically checking for
+  `exported_namespace`.
+- Repeats both steps for a PVC and a hosted control plane, and for two
+  clusters hosting identically named VMs to prove the identity labels
+  separate them.
+
+Gates: task 3 (`ResourceKey` and exporter labels), task 4
+(`workload_cluster_id` normalization and federation profiles) and
+task 5 (join keys in the recording rules).
+
+### A4. Collection profile baseline
+
+What the documentation supports:
+
+- The default `PrometheusAgent` scrape interval is `300s` and can be
+  overridden per `ScrapeConfig`; per-`ScrapeConfig`
+  `metricRelabelings` and global `remoteWrite.writeRelabelConfigs` on
+  the `PrometheusAgent` are the supported relabel points. Federation
+  samples the source over time; the pages do not promise that every
+  original scrape reaches the hub.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_mcoa_config_apis
+- The legacy `observability-metrics-allowlist` custom resource can be
+  converted to `ScrapeConfig` and `PrometheusRule` resources with the
+  `allowlist-migration` tool.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/observe-obs_migrate_allowlist_mcoa
+- The standalone baseline this migration must match or explicitly
+  replace, from this repo's values: a 30s control-plane scrape
+  interval, allow-all keep and drop lists with `visibility` stamped
+  platform or provider, 365d retention at every resolution, receive
+  replicationFactor 2 with the `replica` dedup label.
+- Hub retention is UNVERIFIED. ACM 5.0 lists a known issue titled
+  "Retention change causes data loss" (title only; its body was not
+  read); the retention configuration of the target hub must be read and
+  compared against the 365d default before any cutover, and a mismatch
+  is a decision, not a silent reduction.
+  https://docs.redhat.com/en/documentation/red_hat_advanced_cluster_management_for_kubernetes/5.0/whats_new-acm_retention_change
+
+UNVERIFIED, needs the approved sandbox and the platform owners:
+
+- Records the actual scrape and federation intervals, sample lag,
+  dedup labels and retention: inspect the `MultiClusterObservability`
+  CR and the deployed `PrometheusAgent` and `ScrapeConfig` resources,
+  then measure end-to-end lag by comparing a source sample's timestamp
+  with its first appearance in a hub query.
+- Confirms which raw families must remain queryable by comparing the
+  standalone collected families against hub series for representative
+  application, VM, PVC, hosted-control-plane and bare-metal families.
+- Obtains the explicit acceptances the plan requires before the
+  dependent tasks start: acceptance of derived (attributed) families
+  in place of raw-series parity, the visibility default for unknown
+  series (proposed provider-only), and a history and rollback policy
+  covering the 365d window. If raw-series parity is mandatory, the
+  attribution approach must be revised before task 5.
+
+Gates: tasks 2, 4, 5 and 7.
