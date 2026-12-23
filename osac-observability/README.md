@@ -334,7 +334,9 @@ Each minute, `osac:vm_owner:unique` and `osac:volume_owner:unique` require
 one distinct owner (including UID when available) in the last minute per
 workload cluster, namespace and name or persistentvolumeclaim. Six consecutive
 observations of the same identity cover the five-minute rate window. Gaps,
-conflicts and changes restart warm-up. Gauges use the latest minute; CPU
+conflicts and changes restart warm-up. Instant selectors honor stale markers;
+the latest inventory timestamp must cover the newest raw sample. Gauges
+use current samples; CPU
 uses reset-aware rates before summing. PVC ownership is fixture-only until
 inventory has trusted placement. No verified hosted-control-plane join or
 host allocation history is available. Node samples are never distributed.
@@ -343,11 +345,14 @@ host allocation history is available. Node samples are never distributed.
 survive federation, inventory arrives at least once per minute, Thanos
 deduplicates replica samples and the ruler can read earlier recordings.
 Confirm raw names and keys against the catalog. In
-`open-cluster-management-observability`, register the OSAC-owned ConfigMap
-`osac-attribution-rules` (`custom_rules.yaml`) with `observability-thanos-rule`
-using the installed MCO version's custom rules procedure. If it requires a
-shared ConfigMap, merge only the OSAC group into its managed configuration,
-preserving other groups. Check rule health and after warm-up compare
+`open-cluster-management-observability`, **operator merge is required**.
+The OSAC-owned `osac-attribution-rules` ConfigMap is only an artifact.
+Copy its `osac-attribution` group from `data["custom_rules.yaml"]` into
+`groups` in `data["custom_rules.yaml"]` of `thanos-ruler-custom-rules`,
+creating that ConfigMap if absent. Replace only the OSAC group on updates;
+preserve every other group. Without this merge the rules do not load.
+Check `observability-thanos-rule`'s rules API (`/api/v1/rules`) for the group,
+all five rules healthy and advancing evaluation timestamps. After warm-up compare
 `sum by (osac_tenant,osac_project) (osac:vm_memory_resident_bytes)` with known
 VM totals. Stop inventory and verify new attributed samples cease while
 raw samples continue; restore inventory and check warm-up again.

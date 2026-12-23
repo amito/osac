@@ -4,6 +4,8 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: osac-attribution-rules
+  labels:
+    app.kubernetes.io/component: ruler-rules-artifact
   namespace: open-cluster-management-observability
 data:
   custom_rules.yaml: |
@@ -14,32 +16,35 @@ data:
         {{- range $kind, $name := dict "vm" "name" "volume" "persistentvolumeclaim" }}
         {{- $key := printf "workload_cluster_id, namespace, %s" $name }}
         {{- $owner := printf "osac:%s_owner:unique" $kind }}
-        {{- $claims := printf `max by (%s, resource_uid, osac_tenant, osac_project, osac_has_project) (present_over_time(osac_%s_owner_info{visibility="provider",workload_cluster_id!="",namespace!="",%s!="",osac_tenant!=""}[1m]))` $key $kind $name }}
+        {{- /* Instant selectors respect stale markers. Retain the latest actual claim timestamp. */}}
+        {{- $claims := printf `max by (%s, resource_uid, osac_tenant, osac_project, osac_has_project) (timestamp(osac_%s_owner_info{visibility="provider",workload_cluster_id!="",namespace!="",%s!="",osac_tenant!=""}) > time() - 60)` $key $kind $name }}
           - record: {{ $owner }}
             labels: {visibility: provider}
             expr: |
               {{ $claims }}
               and on ({{ $key }})
               (count by ({{ $key }}) ({{ $claims }}) == 1)
-        {{- $join := printf `* on (%s) group_left(osac_tenant, osac_project, osac_has_project)
-              (count_over_time(%s[6m]) == bool 6 == 1)` $key $owner }}
+        {{- /* Reject raw samples newer than the latest confirmed owner, even before staleness. */}}
+        {{- $join := printf `* on (%[1]s) group_left(osac_tenant, osac_project, osac_has_project)
+              ((count_over_time(%[2]s[6m]) == bool 6 == 1)
+                and (%[2]s >= on (%[1]s) group_left max by (%[1]s) (timestamp(%%s) > time() - 60)))` $key $owner }}
         {{- if eq $kind "vm" }}
           - record: osac:vm_memory_resident_bytes
             labels: {visibility: provider}
             expr: |
-              max by ({{ $key }}) (last_over_time(kubevirt_vmi_memory_resident_bytes[1m]))
-              {{ $join }}
+              max by ({{ $key }}) (kubevirt_vmi_memory_resident_bytes)
+              {{ printf $join "kubevirt_vmi_memory_resident_bytes" }}
           - record: osac:vm_cpu_usage_cores:rate5m
             labels: {visibility: provider}
             expr: |
-              sum by ({{ $key }}) (rate(kubevirt_vmi_cpu_usage_seconds_total[5m]))
-              {{ $join }}
+              sum by ({{ $key }}) (rate(kubevirt_vmi_cpu_usage_seconds_total[5m]) and kubevirt_vmi_cpu_usage_seconds_total)
+              {{ printf $join "kubevirt_vmi_cpu_usage_seconds_total" }}
         {{- else }}
           - record: osac:volume_used_bytes
             labels: {visibility: provider}
             expr: |
-              max by ({{ $key }}) (last_over_time(kubelet_volume_stats_used_bytes[1m]))
-              {{ $join }}
+              max by ({{ $key }}) (kubelet_volume_stats_used_bytes)
+              {{ printf $join "kubelet_volume_stats_used_bytes" }}
         {{- end }}
         {{- end }}
 {{- end }}
