@@ -58,6 +58,25 @@ func TestACMCutoverPreservesOtherWriters(t *testing.T) {
 	if err := run(ctx, client, testConfig(true)); err != nil {
 		t.Fatal(err)
 	}
+	for ns, name := range map[string]string{cfg.Namespace: cfg.Name, cfg.UWMNamespace: cfg.UWMName} {
+		cm, err := client.CoreV1().ConfigMaps(ns).Get(ctx, name, metav1.GetOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		data := cm.Data[dataKey]
+		if strings.Count(data, defaultReceiveURL) != 1 || !strings.Contains(data, "https://team") ||
+			(ns == cfg.Namespace && !strings.Contains(data, "enableUserWorkload: true")) {
+			t.Fatalf("incomplete rollback in %s: %s", name, data)
+		}
+	}
+	secret, err := client.CoreV1().Secrets(cfg.UWMNamespace).Get(ctx, cfg.UWMRemoteWriteCASecret, metav1.GetOptions{})
+	if err != nil || string(secret.Data[cfg.UWMRemoteWriteCAKey]) != "test-ca" {
+		t.Fatalf("UWM trust not restored: %v", err)
+	}
+	ca, err := client.CoreV1().ConfigMaps(cfg.ServiceMonitorCANamespace).Get(ctx, cfg.ServiceMonitorCAConfigMap, metav1.GetOptions{})
+	if err != nil || ca.Data[cfg.ServiceMonitorCAKey] != "test-ca" {
+		t.Fatalf("ServiceMonitor trust not restored: %v", err)
+	}
 }
 
 func testConfig(enabled bool) config {

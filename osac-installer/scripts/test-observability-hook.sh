@@ -311,4 +311,38 @@ expect_exit acm-inconclusive-inventory 1 'could not determine' \
   OBS_BACKEND=acm OBS_ACM_QUERY_URL=https://hub.example \
   OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca OBS_ACM_QUERY_TOKEN_AUDIENCE=osac \
   STUB_NAMESPACE=present STUB_CA_CONFIGMAP=present STUB_STANDALONE_RECEIVE=timeout
+# Render the real hook with lookup calls bound to a local object inventory.
+chart="${TMP_DIR}/lookup"
+mkdir -p "${chart}/templates"
+printf 'apiVersion: v2\nname: lookup\nversion: 0.1.0\n' >"${chart}/Chart.yaml"
+cat >"${chart}/templates/_helpers.tpl" <<'EOF'
+{{- define "osac.fullname" -}}osac{{- end -}}
+{{- define "fixture.lookup" -}}
+{{- $key := printf "%s/%s/%s/%s" (index . 1) (index . 2) (index . 3) (index . 4) -}}
+{{- index (index . 0) $key | default dict | toJson -}}
+{{- end -}}
+EOF
+sed -E 's/lookup ("[^"]*" "[^"]*" "[^"]*" "[^"]*")/(include "fixture.lookup" (list $.Values.inventory \1) | fromJson)/g' \
+  "${REPO_ROOT}/osac-installer/charts/osac/templates/hooks/observability-remote-write.yaml" >"${chart}/templates/hook.yaml"
+lookup_case() {
+  local expected=$1 key=$2 object=$3 output
+  printf 'global: {observability: {enabled: true, backend: acm}}\ninventory:\n  "%s": %s\n' \
+    "$key" "$object" >"${chart}/values.yaml"
+  if output=$(helm template fixture "${chart}" 2>&1); then
+    [[ -z $expected && -z $output ]] || fail "unexpected acceptance or Job for $key $object: $output"
+  else
+    [[ -n $expected && $output == *"$expected"* ]] || fail "unexpected lookup failure: $output"
+  fi
+}
+platform=v1/ConfigMap/openshift-monitoring/cluster-monitoring-config
+uwm=v1/ConfigMap/openshift-user-workload-monitoring/user-workload-monitoring-config
+lookup_case '' "$platform" '{data: {config.yaml: "prometheusK8s: {remoteWrite: [{name: other, url: https://team}]}"}}'
+lookup_case 'legacy osac' "$platform" '{data: {config.yaml: "prometheusK8s: {remoteWrite: [{name: osac}]}"}}'
+lookup_case 'legacy osac' "$uwm" '{data: {config.yaml: "prometheus: {remoteWrite: [{name: osac}]}"}}'
+for malformed in '[' 'prometheusK8s: scalar' 'prometheusK8s: {remoteWrite: {}}' 'prometheusK8s: {remoteWrite: [scalar]}'; do
+  lookup_case 'cannot verify' "$platform" "{data: {config.yaml: \"$malformed\"}}"
+done
+lookup_case 'standalone inventory' apps/v1/StatefulSet/osac-observability/thanos-store '{kind: StatefulSet}'
+lookup_case 'standalone inventory' apps/v1/Deployment/osac-observability/thanos-query '{kind: Deployment}'
+lookup_case 'standalone inventory' v1/PersistentVolumeClaim/osac-observability/ '{items: [{kind: PersistentVolumeClaim}]}'
 echo 'Observability prerequisite gate checks passed.'

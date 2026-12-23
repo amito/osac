@@ -17,6 +17,26 @@ const (
 	testNamespace  = "(osac|osac-csi|osac-observability)"
 )
 
+func TestCutoverProtectsSharedAnchor(t *testing.T) {
+	data := `prometheusK8s:
+  remoteWrite:
+    - name: osac
+      url: old
+      tlsConfig: &shared {serverName: monitoring}
+    - name: team
+      url: other
+      tlsConfig: *shared
+`
+	out, err := RemoveWriter([]byte(data), "prometheusK8s", "old")
+	if err == nil || !strings.Contains(err.Error(), "anchor") || string(out) != data {
+		t.Fatalf("expected unchanged input and anchor conflict, got %s, %v", out, err)
+	}
+	var parsed map[string]any
+	if err := yaml.Unmarshal(out, &parsed); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestCutoverRejectsUnexpectedDestination(t *testing.T) {
 	data := "prometheusK8s: {remoteWrite: [{name: osac, url: https://other}]}"
 	if out, err := RemoveWriter([]byte(data), "prometheusK8s", testReceiveURL); err == nil || string(out) != data {

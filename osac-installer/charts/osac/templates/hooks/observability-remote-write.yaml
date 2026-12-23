@@ -18,37 +18,28 @@
 {{- $job := and $enabled (eq $backend "standalone") -}}
 {{- if not $job -}}
   {{- $cm := lookup "v1" "ConfigMap" "openshift-monitoring" "cluster-monitoring-config" -}}
-  {{- if $cm -}}
-    {{- $raw := index ($cm.data | default dict) "config.yaml" | default "" -}}
-    {{- if $raw -}}
-      {{- $parsed := fromYaml $raw -}}
-      {{- if and (kindIs "map" $parsed) (hasKey $parsed "prometheusK8s") -}}
-        {{- $prom := index $parsed "prometheusK8s" -}}
-        {{- if kindIs "map" $prom -}}
-          {{- $entries := index $prom "remoteWrite" | default list -}}
-          {{- if kindIs "slice" $entries -}}
-            {{- range $entry := $entries -}}
-              {{- if and (kindIs "map" $entry) (eq (index $entry "name" | default "") "osac") -}}
-                {{- $job = true -}}
-              {{- end -}}
-            {{- end -}}
-          {{- end -}}
-        {{- end -}}
-      {{- end -}}
-    {{- end -}}
-  {{- end -}}
   {{- $uwm := lookup "v1" "ConfigMap" "openshift-user-workload-monitoring" "user-workload-monitoring-config" -}}
-  {{- if $uwm -}}
-    {{- $raw := index ($uwm.data | default dict) "config.yaml" | default "" -}}
+  {{- range $section, $config := dict "prometheusK8s" $cm "prometheus" $uwm -}}
+    {{- $raw := index ($config.data | default dict) "config.yaml" | default "" -}}
     {{- if $raw -}}
       {{- $parsed := fromYaml $raw -}}
-      {{- if and (kindIs "map" $parsed) (hasKey $parsed "prometheus") -}}
-        {{- $prom := index $parsed "prometheus" -}}
-        {{- if kindIs "map" $prom -}}
-          {{- $entries := index $prom "remoteWrite" | default list -}}
-          {{- if kindIs "slice" $entries -}}
+      {{- $unknown := printf "cannot verify %s.remoteWrite ownership; repair the monitoring ConfigMap before switching to ACM" $section -}}
+      {{- if and (eq $backend "acm") (or (not (kindIs "map" $parsed)) (hasKey $parsed "Error")) -}}
+        {{- fail $unknown -}}
+      {{- end -}}
+      {{- if and (kindIs "map" $parsed) (hasKey $parsed $section) -}}
+        {{- $prom := index $parsed $section -}}
+        {{- if not (kindIs "map" $prom) -}}
+          {{- if eq $backend "acm" }}{{ fail $unknown }}{{ end -}}
+        {{- else if hasKey $prom "remoteWrite" -}}
+          {{- $entries := index $prom "remoteWrite" -}}
+          {{- if not (kindIs "slice" $entries) -}}
+            {{- if eq $backend "acm" }}{{ fail $unknown }}{{ end -}}
+          {{- else -}}
             {{- range $entry := $entries -}}
-              {{- if and (kindIs "map" $entry) (eq (index $entry "name" | default "") "osac") -}}
+              {{- if or (not (kindIs "map" $entry)) (and (hasKey $entry "name") (not (kindIs "string" $entry.name))) -}}
+                {{- if eq $backend "acm" }}{{ fail $unknown }}{{ end -}}
+              {{- else if eq ($entry.name | default "") "osac" -}}
                 {{- $job = true -}}
               {{- end -}}
             {{- end -}}
@@ -261,7 +252,9 @@ spec:
             - /remote-write-config
           env:
             # The binary upserts the remote-write target when this is true and
-            # removes only OSAC's own keys when false. ACM never runs this Job.
+            # removes only OSAC's own keys when false. The Job renders in ACM
+            # mode only for that cleanup, so this is the standalone answer,
+            # not the global switch.
             - name: OBSERVABILITY_ENABLED
               value: {{ and $enabled (eq $backend "standalone") | quote }}
             - name: OBS_PLATFORM_NAMESPACES

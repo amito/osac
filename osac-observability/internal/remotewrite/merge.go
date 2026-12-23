@@ -154,12 +154,47 @@ func RemoveWriter(current []byte, section, priorURL string) ([]byte, error) {
 	if index < 0 {
 		return current, nil
 	}
+	removed := entries.Content[index]
+	if len(entries.Content) == 1 {
+		removed = entries
+	}
+	if referencesRemovedAnchor(doc, removed) {
+		return current, fmt.Errorf("%s.remoteWrite: resolve shared YAML anchor references before removing the osac writer", section)
+	}
 	if len(entries.Content) == 1 {
 		deleteKey(prom, "remoteWrite")
 	} else {
 		entries.Content = append(entries.Content[:index], entries.Content[index+1:]...)
 	}
 	return yaml.Marshal(doc)
+}
+
+// Follow Content only: Alias edges can be cyclic and are not emitted inline.
+func referencesRemovedAnchor(node, removed *yaml.Node) bool {
+	if node == removed {
+		return false
+	}
+	if node.Alias != nil && containsNode(removed, node.Alias) {
+		return true
+	}
+	for _, child := range node.Content {
+		if referencesRemovedAnchor(child, removed) {
+			return true
+		}
+	}
+	return false
+}
+
+func containsNode(root, target *yaml.Node) bool {
+	if root == target {
+		return true
+	}
+	for _, child := range root.Content {
+		if containsNode(child, target) {
+			return true
+		}
+	}
+	return false
 }
 
 func decode(current []byte) (*yaml.Node, error) {
