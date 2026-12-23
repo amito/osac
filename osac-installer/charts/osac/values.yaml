@@ -103,6 +103,18 @@ global:
       # Audience bound to the projected service-account token the gates
       # authenticate to the hub with. Required when backend is acm.
       queryTokenAudience: ""
+      collection:
+        # Local retention of the COO MonitoringStack Prometheus that collects
+        # OSAC application metrics in ACM mode. The hub keeps the long-term
+        # history, so this is only a scrape buffer sized above the task-0
+        # recorded MCOA federation cadence (a 300s agent interval); the
+        # Prometheus default of 120h dwarfs what a short federation gap needs.
+        # UNVERIFIED-tunable: task 0 marked the actual hub federation cadence
+        # and lag UNVERIFIED, so 24h is a starting point, not a measured value.
+        retention: 24h
+        # Replicas of the stack Prometheus. Two keep one scrape alive through
+        # a pod restart; the stack deduplicates on the replica label.
+        replicas: 2
     thanos:
       image:
         registry: registry.redhat.io

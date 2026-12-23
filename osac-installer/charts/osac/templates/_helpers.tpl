@@ -344,6 +344,18 @@ cannot express.
     {{- fail "global.observability.acm.queryTokenAudience must name the audience bound to the backend identity when global.observability.backend is \"acm\"" }}
   {{- end -}}
 {{- end -}}
+{{- /* The COO stack's local retention is a Prometheus duration like every
+     other one in this chart. Validated only while the ACM backend is
+     enabled, so a disabled install with a leftover invalid value still
+     renders; the ACM-mode render fails instead of passing garbage to the
+     MonitoringStack the operator would reject at apply time. */ -}}
+{{- if and $observabilityEnabled (eq $backend "acm") -}}
+  {{- $acmCollection := $acm.collection | default dict -}}
+  {{- $acmRetention := $acmCollection.retention | default "" | toString -}}
+  {{- if or (not (regexMatch $observabilityPattern $acmRetention)) (not (regexMatch "[1-9]" $acmRetention)) -}}
+    {{- fail (printf "global.observability.acm.collection.retention must be a positive Prometheus duration (got %q)" $acmRetention) }}
+  {{- end -}}
+{{- end -}}
 {{- /* Thanos keeps one retention value for every resolution. Each level must be a
      positive duration and equal thanos.retention, otherwise the Compactor drops
      data one level still serves or the Store keeps data no level may return.
@@ -373,6 +385,31 @@ cannot express.
   {{- fail (printf "global.observability.thanos.receive.replicationFactor (%d) must not exceed global.observability.thanos.receive.replicas (%d)" $replicationFactor $receiveReplicas) }}
 {{- end -}}
 {{- end -}}
+
+{{/*
+API group the component ServiceMonitors are emitted under. standalone and the
+disabled path keep monitoring.coreos.com/v1 byte-identically; ACM mode emits
+monitoring.rhobs/v1, the COO group, so the platform Prometheus and UWM can no
+longer select the monitors. Per the task-0 record the served rhobs versions are
+UNVERIFIED: the component templates gate on the group being served through
+Capabilities.APIVersions and render nothing when it is not, never pinning an
+unverified version as truth.
+*/}}
+{{- define "osac.serviceMonitorApiGroup" -}}
+{{- $globalObservability := (.Values.global | default dict).observability | default dict -}}
+{{- $enabled := $globalObservability.enabled | default false -}}
+{{- $backend := $globalObservability.backend | default "standalone" | toString -}}
+{{- if and $enabled (eq $backend "acm") -}}monitoring.rhobs{{- else -}}monitoring.coreos.com{{- end -}}
+{{- end -}}
+
+{{/*
+COO MonitoringStack identity and its Prometheus ServiceAccount. The operator's
+federation guide documents the SA as <stack name>-prometheus in the stack
+namespace; OSAC names the stack osac-applications and owns both names.
+*/}}
+{{- define "osac.cooMonitoringStackName" -}}osac-applications{{- end -}}
+
+{{- define "osac.cooPrometheusServiceAccount" -}}osac-applications-prometheus{{- end -}}
 
 {{/*
 Name of the customer-managed Netris CA ConfigMap, or "" when no CA bundle is

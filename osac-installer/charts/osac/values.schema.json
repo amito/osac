@@ -342,6 +342,25 @@
                   "type": "string",
                   "description": "Audience bound to the projected service-account token the gates authenticate to the hub with. Required when backend is acm.",
                   "default": ""
+                },
+                "collection": {
+                  "type": "object",
+                  "description": "Sizing of the COO MonitoringStack that collects OSAC application metrics in ACM mode.",
+                  "properties": {
+                    "retention": {
+                      "type": "string",
+                      "description": "Local retention of the COO stack Prometheus. The hub keeps the long-term history; this is a scrape buffer, UNVERIFIED-tunable until the hub federation cadence is measured (task 0).",
+                      "default": "24h",
+                      "pattern": "^([0-9]+(ms|s|m|h|d|w|y))+$"
+                    },
+                    "replicas": {
+                      "type": "integer",
+                      "description": "Replicas of the COO stack Prometheus; two keep scrapes alive through a pod restart.",
+                      "default": 2,
+                      "minimum": 1
+                    }
+                  },
+                  "additionalProperties": false
                 }
               },
               "additionalProperties": false

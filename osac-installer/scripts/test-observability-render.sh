@@ -613,6 +613,159 @@ reject "${acm_preflight_role}" 'resources: ["secrets"]'
 extract_kind_name "${enabled}" ClusterRole osac-observability-preflight >"${preflight_role}"
 require "${preflight_role}" 'resourceNames: ["thanos-object-storage"]'
 reject "${preflight_role}" 'resources: ["statefulsets"]'
+echo "checking ACM COO collection (acm-coo-selection)"
+# In ACM mode a COO MonitoringStack named osac-applications owns OSAC
+# application scraping, selected only by the osac.openshift.io/monitoring
+# label, and the component ServiceMonitors move to monitoring.rhobs/v1 so
+# only the COO Prometheus can select them. The task-0 record marks the served
+# rhobs APIs UNVERIFIED, so the test render supplies them through
+# --api-versions exactly like CRD_ARGS does for the coreos group: a cluster
+# that does not serve the group fails the capability guard and renders no
+# monitor instead of applying an unverified API version as truth.
+ACM_CRD_ARGS=(
+  --api-versions monitoring.rhobs/v1/ServiceMonitor
+  --api-versions monitoring.rhobs/v1alpha1/MonitoringStack
+)
+acm_coo="${TMP_DIR}/acm-coo.yaml"
+"${HELM_BIN}" "${COMMON_ARGS[@]}" "${ACM_CRD_ARGS[@]}" \
+  "${ACM_ARGS[@]}" "${METERING_ARGS[@]}" >"${acm_coo}"
+
+# The MonitoringStack exists only in ACM mode, selects monitors by the OSAC
+# label only, and scopes discovery to the explicitly selected OSAC namespaces
+# through the kubernetes.io/metadata.name label every namespace carries.
+acm_stacks="${TMP_DIR}/acm-monitoringstacks.yaml"
+extract_kind "${acm_coo}" MonitoringStack >"${acm_stacks}"
+expect_count "${acm_stacks}" '^kind: MonitoringStack' 1
+require "${acm_stacks}" '  name: osac-applications'
+require "${acm_stacks}" 'namespace: osac-observability'
+require "${acm_stacks}" 'osac.openshift.io/monitoring: applications'
+require "${acm_stacks}" 'retention: "24h"'
+require "${acm_stacks}" 'replicas: 2'
+require "${acm_stacks}" 'kubernetes.io/metadata.name'
+require "${acm_stacks}" 'NoClusterRoleBindings'
+require "${acm_stacks}" 'disabled: true'
+# A non-OSAC monitor must not be selected: the resourceSelector admits only
+# the OSAC-owned osac.openshift.io/monitoring key, and the namespace selector
+# admits only OSAC namespaces, so a monitor in any other namespace or without
+# the label is invisible to this stack. The selectors carry exactly one
+# matchLabels key and one matchExpressions entry; anything else would widen
+# the selection to other teams' monitors.
+expect_count "${acm_stacks}" 'matchLabels:' 1
+expect_count "${acm_stacks}" 'matchExpressions:' 1
+reject "${acm_stacks}" 'createClusterRoleBindings: CreateClusterRoleBindings'
+# Standalone and disabled renders must keep no MonitoringStack at all.
+enabled_stacks="${TMP_DIR}/enabled-monitoringstacks.yaml"
+extract_kind "${enabled}" MonitoringStack >"${enabled_stacks}"
+expect_count "${enabled_stacks}" '^kind: MonitoringStack' 0
+disabled_stacks="${TMP_DIR}/disabled-monitoringstacks.yaml"
+extract_kind "${disabled}" MonitoringStack >"${disabled_stacks}"
+expect_count "${disabled_stacks}" '^kind: MonitoringStack' 0
+
+# Every enabled component endpoint keeps its standalone shape: the same
+# eight targets, ports, intervals, TLS and services, one collection owner
+# per endpoint. Only the apiVersion group differs, so the monitors cannot be
+# selected by the platform Prometheus or UWM anymore.
+acm_coo_sms="${TMP_DIR}/acm-coo-servicemonitors.yaml"
+extract_kind "${acm_coo}" ServiceMonitor >"${acm_coo_sms}"
+expect_count "${acm_coo_sms}" '^kind: ServiceMonitor' 8
+expect_count "${acm_coo_sms}" '^apiVersion: monitoring.rhobs/v1$' 8
+expect_count "${acm_coo_sms}" 'interval: "30s"' 9
+require "${acm_coo_sms}" 'port: metrics'
+require "${acm_coo_sms}" 'port: http'
+require "${acm_coo_sms}" 'scheme: http'
+require "${acm_coo_sms}" 'scheme: https'
+require "${acm_coo_sms}" 'port: https'
+require "${acm_coo_sms}" 'path: /metrics'
+require "${acm_coo_sms}" 'authorization:'
+require "${acm_coo_sms}" 'name: osac-operator-metrics-scraper-token'
+require "${acm_coo_sms}" 'name: bmf-operator-metrics-scraper-token'
+require "${acm_coo_sms}" 'name: osac-observability-coo-ca'
+require "${acm_coo_sms}" 'key: service-ca.crt'
+require "${acm_coo_sms}" 'app.kubernetes.io/name: metering'
+# Every monitor carries the OSAC selection label so the MonitoringStack's
+# resourceSelector finds exactly the eight; without the label a monitor is
+# silently dropped by the stack and its series never reach the hub.
+expect_count "${acm_coo_sms}" 'osac.openshift.io/monitoring: applications' 8
+# The relabel jobs are preserved per endpoint, including the adapter job
+# derived from the Service label.
+for job in \
+  fulfillment-grpc-server \
+  fulfillment-rest-gateway \
+  fulfillment-controller \
+  fulfillment-event-publisher \
+  fulfillment-console-proxy \
+  osac-metering \
+  osac-operator \
+  bmf-operator; do
+  require "${acm_coo_sms}" "replacement: ${job}"
+done
+require "${acm_coo_sms}" '__meta_kubernetes_service_label_app_kubernetes_io_component'
+# Target namespaces match standalone: the release namespace for every
+# umbrella-rendered component, asserted through the namespaceSelector.
+expect_count "${acm_coo_sms}" '^    - osac$' 8
+# One collection owner per endpoint: the standalone monitors keep the
+# coreos group byte-identically and no rhobs copy appears beside them, and
+# the ACM render carries no coreos monitor at all.
+reject "${enabled_sms}" 'monitoring.rhobs'
+reject "${acm_coo_sms}" 'monitoring.coreos.com'
+
+# The scrape RBAC follows the backend: the same two namespaced Roles, with
+# the subject swapped from the UWM Prometheus to the COO stack Prometheus.
+# Extracted per name so other components' RBAC in the umbrella render cannot
+# satisfy the assertions.
+acm_coo_rbac="${TMP_DIR}/acm-coo-roles.yaml"
+extract_kind_name "${acm_coo}" Role osac-prometheus-scrape >"${acm_coo_rbac}"
+expect_count "${acm_coo_rbac}" '^kind: Role' 2
+require "${acm_coo_rbac}" 'resources: ["services", "endpoints", "pods"]'
+require "${acm_coo_rbac}" 'verbs: ["get", "list", "watch"]'
+acm_coo_bindings="${TMP_DIR}/acm-coo-rolebindings.yaml"
+extract_kind_name "${acm_coo}" RoleBinding osac-prometheus-scrape >"${acm_coo_bindings}"
+expect_count "${acm_coo_bindings}" '^kind: RoleBinding' 2
+# The COO Prometheus ServiceAccount follows the <stack name>-prometheus
+# naming the operator's federation guide documents, bound in both selected
+# namespaces, in the stack namespace.
+expect_count "${acm_coo_bindings}" 'name: osac-applications-prometheus' 2
+require "${acm_coo_bindings}" 'namespace: osac-observability'
+# Standalone keeps the UWM subject; ACM mode must not carry it. Scoped to
+# the extracted binding so an unrelated namespace string elsewhere in the
+# render cannot satisfy the reject.
+enabled_bindings="${TMP_DIR}/enabled-rolebindings.yaml"
+extract_kind_name "${enabled}" RoleBinding osac-prometheus-scrape >"${enabled_bindings}"
+require "${enabled_bindings}" 'name: prometheus-user-workload'
+require "${enabled_bindings}" 'namespace: openshift-user-workload-monitoring'
+reject "${acm_coo_bindings}" 'prometheus-user-workload'
+reject "${acm_coo_bindings}" 'openshift-user-workload-monitoring'
+
+# The stack namespace needs the service CA bundle for the TLS endpoints: a
+# ConfigMap in osac-observability carries the service-ca.crt key the
+# monitors' tlsConfig reads, injected by the service-ca operator's
+# annotation. No Secret with key material exists.
+acm_coo_cms="${TMP_DIR}/acm-coo-configmaps.yaml"
+extract_kind_ns "${acm_coo}" ConfigMap osac-observability >"${acm_coo_cms}"
+require "${acm_coo_cms}" 'name: osac-observability-coo-ca'
+require "${acm_coo_cms}" 'service.beta.openshift.io/inject-cabundle: "true"'
+reject "${acm_coo_cms}" '  service-ca.crt: |'
+acm_coo_secrets="${TMP_DIR}/acm-coo-secrets.yaml"
+extract_kind_ns "${acm_coo}" Secret osac-observability >"${acm_coo_secrets}"
+if [ -s "${acm_coo_secrets}" ]; then
+  fail "the ACM observability render must not create a Secret"
+fi
+
+# Without the rhobs APIs served, ACM mode renders no monitor and no stack:
+# the capability guard fails closed instead of emitting an unverified API
+# version against a cluster that does not serve it. The scrape RBAC and the
+# CA ConfigMap belong to the stack identity and are gone with it.
+acm_coo_nocrd="${TMP_DIR}/acm-coo-nocrd.yaml"
+"${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
+  "${ACM_ARGS[@]}" "${METERING_ARGS[@]}" >"${acm_coo_nocrd}"
+extract_kind "${acm_coo_nocrd}" ServiceMonitor >"${TMP_DIR}/acm-coo-nocrd-sms"
+expect_count "${TMP_DIR}/acm-coo-nocrd-sms" '^kind: ServiceMonitor' 0
+extract_kind "${acm_coo_nocrd}" MonitoringStack >"${TMP_DIR}/acm-coo-nocrd-stacks"
+expect_count "${TMP_DIR}/acm-coo-nocrd-stacks" '^kind: MonitoringStack' 0
+reject "${acm_coo_nocrd}" 'name: osac-applications-prometheus'
+reject "${acm_coo_nocrd}" 'name: osac-observability-coo-ca'
+# The CA ConfigMap the rhobs monitors reference must not exist on a cluster
+# that cannot select them.
 
 echo "checking ACM mode does not require the standalone bucket settings"
 # The bucket settings and the Thanos image tag belong to the standalone store;
