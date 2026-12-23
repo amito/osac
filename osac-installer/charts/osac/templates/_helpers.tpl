@@ -387,22 +387,6 @@ cannot express.
 {{- end -}}
 
 {{/*
-API group the component ServiceMonitors are emitted under. standalone and the
-disabled path keep monitoring.coreos.com/v1 byte-identically; ACM mode emits
-monitoring.rhobs/v1, the COO group, so the platform Prometheus and UWM can no
-longer select the monitors. Per the task-0 record the served rhobs versions are
-UNVERIFIED: the component templates gate on the group being served through
-Capabilities.APIVersions and render nothing when it is not, never pinning an
-unverified version as truth.
-*/}}
-{{- define "osac.serviceMonitorApiGroup" -}}
-{{- $globalObservability := (.Values.global | default dict).observability | default dict -}}
-{{- $enabled := $globalObservability.enabled | default false -}}
-{{- $backend := $globalObservability.backend | default "standalone" | toString -}}
-{{- if and $enabled (eq $backend "acm") -}}monitoring.rhobs{{- else -}}monitoring.coreos.com{{- end -}}
-{{- end -}}
-
-{{/*
 COO MonitoringStack identity and its Prometheus ServiceAccount. The operator's
 federation guide documents the SA as <stack name>-prometheus in the stack
 namespace; OSAC names the stack osac-applications and owns both names.

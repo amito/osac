@@ -736,15 +736,22 @@ require "${enabled_bindings}" 'namespace: openshift-user-workload-monitoring'
 reject "${acm_coo_bindings}" 'prometheus-user-workload'
 reject "${acm_coo_bindings}" 'openshift-user-workload-monitoring'
 
-# The stack namespace needs the service CA bundle for the TLS endpoints: a
-# ConfigMap in osac-observability carries the service-ca.crt key the
-# monitors' tlsConfig reads, injected by the service-ca operator's
-# annotation. No Secret with key material exists.
+# The TLS monitors resolve their CA ConfigMap in their own namespace (the
+# same convention as their authorization.credentials Secret), so the
+# annotated ConfigMap must exist in the release namespace; a second copy
+# serves the stack namespace. The service-ca operator injects the
+# service-ca.crt key into an annotated ConfigMap per namespace. No Secret
+# with key material exists.
 acm_coo_cms="${TMP_DIR}/acm-coo-configmaps.yaml"
 extract_kind_ns "${acm_coo}" ConfigMap osac-observability >"${acm_coo_cms}"
 require "${acm_coo_cms}" 'name: osac-observability-coo-ca'
 require "${acm_coo_cms}" 'service.beta.openshift.io/inject-cabundle: "true"'
 reject "${acm_coo_cms}" '  service-ca.crt: |'
+acm_coo_release_cms="${TMP_DIR}/acm-coo-release-configmaps.yaml"
+extract_kind_ns "${acm_coo}" ConfigMap osac >"${acm_coo_release_cms}"
+require "${acm_coo_release_cms}" 'name: osac-observability-coo-ca'
+require "${acm_coo_release_cms}" 'service.beta.openshift.io/inject-cabundle: "true"'
+reject "${acm_coo_release_cms}" '  service-ca.crt: |'
 acm_coo_secrets="${TMP_DIR}/acm-coo-secrets.yaml"
 extract_kind_ns "${acm_coo}" Secret osac-observability >"${acm_coo_secrets}"
 if [ -s "${acm_coo_secrets}" ]; then
@@ -762,10 +769,9 @@ extract_kind "${acm_coo_nocrd}" ServiceMonitor >"${TMP_DIR}/acm-coo-nocrd-sms"
 expect_count "${TMP_DIR}/acm-coo-nocrd-sms" '^kind: ServiceMonitor' 0
 extract_kind "${acm_coo_nocrd}" MonitoringStack >"${TMP_DIR}/acm-coo-nocrd-stacks"
 expect_count "${TMP_DIR}/acm-coo-nocrd-stacks" '^kind: MonitoringStack' 0
+# With no rhobs monitor to reference it, the CA ConfigMap is gone too.
 reject "${acm_coo_nocrd}" 'name: osac-applications-prometheus'
 reject "${acm_coo_nocrd}" 'name: osac-observability-coo-ca'
-# The CA ConfigMap the rhobs monitors reference must not exist on a cluster
-# that cannot select them.
 
 echo "checking ACM mode does not require the standalone bucket settings"
 # The bucket settings and the Thanos image tag belong to the standalone store;

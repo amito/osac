@@ -135,36 +135,13 @@ this on the approved sandbox and records the results here:
    `global.observability.acm.collection.retention` (default 24h, a buffer
    sized above the documented 300s MCOA agent interval, not a measured
    value).
-
-### A2. Query endpoint contract
-UNVERIFIED live-verification runbook for task 2 (collect OSAC applications
-with COO). No sandbox with an ACM hub was available, so the collection
-change shipped with static render assertions only; a future engineer runs
-this on the approved sandbox and records the results here:
-
-1. Confirm the served group/version for `MonitoringStack` and the rhobs
-   `ServiceMonitor` with
-   `oc api-resources | grep -E 'monitoring.rhobs|monitoring.coreos'`
-   (resolves the A1 API-group inconsistency; the chart renders
-   `monitoring.rhobs/v1alpha1` for the stack and `monitoring.rhobs/v1` for
-   the monitors and renders nothing when the group is not served).
-2. After an ACM-mode install, check every expected COO target reports
-   `up=1`, including the TLS endpoints: port-forward the stack Prometheus
-   (`oc -n osac-observability port-forward pod/osac-applications-prometheus-0 9090`)
-   and query `up` on `/api/v1/query`; the eight jobs are
-   fulfillment-{grpc-server,rest-gateway,controller,event-publisher,
-   console-proxy}, osac-metering (and the adapter job when the billing
-   adapters are enabled), osac-operator and bmf-operator. A target stuck at
-   `up=0` or absent means the stack's selector, the scrape RBAC subject or
-   the service-CA ConfigMap (`osac-observability-coo-ca`) is wrong.
-3. Confirm unrelated UWM targets remain healthy: the platform Prometheus and
-   `prometheus-user-workload` still collect everything they did before, and
-   OSAC's monitors are gone from UWM's target list (they render under
-   `monitoring.rhobs/v1` only).
-4. Record the actual federation cadence and lag and retune
-   `global.observability.acm.collection.retention` (default 24h, a buffer
-   sized above the documented 300s MCOA agent interval, not a measured
-   value).
+5. UNVERIFIED CA-resolution assumption: the TLS monitors reference the
+   annotated `osac-observability-coo-ca` ConfigMap in their own namespace
+   (the same convention as their authorization Secret), and the chart
+   renders one copy per namespace because the service-ca operator injects
+   per namespace. Confirm against COO's actual `tlsConfig` resolution
+   behavior whether the per-namespace copies are what the stack
+   Prometheus reads, and record the answer here.
 
 ### A2. Query endpoint contract
 
