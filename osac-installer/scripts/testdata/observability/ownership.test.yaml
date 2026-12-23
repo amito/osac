@@ -54,6 +54,10 @@ tests:
     values: '80x6'
   - series: 'osac_volume_owner_info{visibility="provider",workload_cluster_id="a",namespace="ns",persistentvolumeclaim="disk",osac_tenant="t",osac_project="one",osac_has_project="true"}'
     values: '1x6'
+  - series: 'kubevirt_vmi_memory_resident_bytes{workload_cluster_id="a",namespace="ns",name="vm",instance="old"}'
+    values: '999x4 _ _'
+  - series: 'kubelet_volume_stats_used_bytes{workload_cluster_id="a",namespace="ns",persistentvolumeclaim="disk",instance="old"}'
+    values: '999x4 _ _'
   - series: 'node_memory_MemTotal_bytes{node="shared"}'
     values: '999x6'
   promql_expr_test:

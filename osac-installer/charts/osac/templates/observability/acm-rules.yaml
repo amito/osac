@@ -32,7 +32,10 @@ data:
           - record: osac:vm_memory_resident_bytes
             labels: {visibility: provider}
             expr: |
-              max by ({{ $key }}) (kubevirt_vmi_memory_resident_bytes)
+              max by ({{ $key }}) (
+                kubevirt_vmi_memory_resident_bytes
+                and (timestamp(kubevirt_vmi_memory_resident_bytes) > time() - 60)
+              )
               {{ printf $join "kubevirt_vmi_memory_resident_bytes" }}
           - record: osac:vm_cpu_usage_cores:rate5m
             labels: {visibility: provider}
@@ -43,7 +46,10 @@ data:
           - record: osac:volume_used_bytes
             labels: {visibility: provider}
             expr: |
-              max by ({{ $key }}) (kubelet_volume_stats_used_bytes)
+              max by ({{ $key }}) (
+                kubelet_volume_stats_used_bytes
+                and (timestamp(kubelet_volume_stats_used_bytes) > time() - 60)
+              )
               {{ printf $join "kubelet_volume_stats_used_bytes" }}
         {{- end }}
         {{- end }}
