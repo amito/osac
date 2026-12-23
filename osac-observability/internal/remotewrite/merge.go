@@ -133,7 +133,17 @@ func RemoveWriter(current []byte, section, priorURL string) ([]byte, error) {
 	if err != nil || doc == nil {
 		return current, err
 	}
-	prom := mappingValue(doc.Content[0], section)
+	root := doc.Content[0]
+	if !directMapping(root) {
+		return current, errors.New("ambiguous monitoring configuration")
+	}
+	prom := mappingValue(root, section)
+	if prom == nil {
+		return current, nil
+	}
+	if !directMapping(prom) {
+		return current, fmt.Errorf("ambiguous %s configuration", section)
+	}
 	entries := mappingValue(prom, "remoteWrite")
 	if entries == nil {
 		return current, nil
@@ -143,6 +153,9 @@ func RemoveWriter(current []byte, section, priorURL string) ([]byte, error) {
 	}
 	index := -1
 	for i, entry := range entries.Content {
+		if !directMapping(entry) || !directString(entry, "name") || !directString(entry, "url") {
+			return current, fmt.Errorf("%s.remoteWrite[%d]: ambiguous writer", section, i)
+		}
 		if scalarValue(entry, "name") != "osac" {
 			continue
 		}
@@ -174,6 +187,28 @@ func RemoveWriter(current []byte, section, priorURL string) ([]byte, error) {
 		entries.Content = append(entries.Content[:index], entries.Content[index+1:]...)
 	}
 	return yaml.Marshal(doc)
+}
+
+// A first-key lookup is authoritative only for plain, unique keys. Reject
+// merges and aliases on the lookup path, not anchors in unrelated settings.
+func directMapping(node *yaml.Node) bool {
+	if node.Kind != yaml.MappingNode {
+		return false
+	}
+	keys := make(map[string]bool, len(node.Content)/2)
+	for i := 0; i < len(node.Content); i += 2 {
+		key := node.Content[i]
+		if key.Kind != yaml.ScalarNode || key.ShortTag() != "!!str" || keys[key.Value] {
+			return false
+		}
+		keys[key.Value] = true
+	}
+	return true
+}
+
+func directString(mapping *yaml.Node, key string) bool {
+	value := mappingValue(mapping, key)
+	return value == nil || (value.Kind == yaml.ScalarNode && value.ShortTag() == "!!str")
 }
 
 // Follow Content only: Alias edges can be cyclic and are not emitted inline.

@@ -6,6 +6,13 @@ type Ownership struct {
 	Key                          ResourceKey
 	ResourceUID, Tenant, Project string
 	HasProject                   bool
+	TargetObservedAt             int64
+}
+
+// Fresh checks target liveness independently of management relists. The
+// operator renews every 20s; expire after three missed observations.
+func (o Ownership) Fresh(now int64) bool {
+	return o.TargetObservedAt > 0 && o.TargetObservedAt <= now && now-o.TargetObservedAt < 60
 }
 
 // Ownerships returns a read-only slice of the snapshot's unambiguous claims.
@@ -29,7 +36,7 @@ func buildOwnerships(objects []Object) []Ownership {
 		if key.Namespace == "" || key.Name == "" {
 			continue
 		}
-		claim := Ownership{Key: key, ResourceUID: o.ResourceUID, Tenant: o.Tenant, Project: o.Project, HasProject: o.HasProject}
+		claim := Ownership{Key: key, TargetObservedAt: o.TargetObservedAt, ResourceUID: o.ResourceUID, Tenant: o.Tenant, Project: o.Project, HasProject: o.HasProject}
 		if prior, ok := claims[key]; ok && prior != claim { // Keep conflicts suppressed even if either claim repeats.
 			claims[key] = Ownership{}
 			continue

@@ -527,6 +527,15 @@ echo "checking the ACM backend keeps no local write path"
 # backends share. Names are checked per extracted kind with end-anchored
 # patterns: thanos-query-admin contains the string thanos-query, so a plain
 # reject on the full render would match the gate that must stay.
+ACM_CRD_ARGS=(
+  --api-versions monitoring.rhobs/v1/ServiceMonitor
+  --api-versions monitoring.rhobs/v1alpha1/MonitoringStack
+  --api-versions monitoring.rhobs/v1alpha1/ScrapeConfig
+  --api-versions cluster.open-cluster-management.io/v1beta1/Placement
+  --set global.observability.acm.prerequisitesVerified=true
+  --set global.observability.acm.federationNamespace=verified-agent-ns
+  --set global.observability.acm.federationApp=verified-agent
+)
 ACM_ARGS=(
   "${OBS_ARGS[@]}"
   --set global.observability.backend=acm
@@ -536,7 +545,7 @@ ACM_ARGS=(
 )
 acm="${TMP_DIR}/acm.yaml"
 "${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
-  "${ACM_ARGS[@]}" >"${acm}"
+  "${ACM_CRD_ARGS[@]}" "${ACM_ARGS[@]}" >"${acm}"
 acm_sts="${TMP_DIR}/acm-statefulsets.yaml"
 extract_kind "${acm}" StatefulSet >"${acm_sts}"
 expect_count "${acm_sts}" '^  name: thanos-receive$' 0
@@ -556,8 +565,7 @@ expect_count "${acm_jobs}" '^  name: osac-observability-remote-write$' 0
 reject "${acm}" 'namespace: openshift-monitoring'
 reject "${acm_jobs}" \
   'value: https://metrics-stamper.osac-observability.svc.cluster.local:19291/api/v1/receive'
-# The two admin gates and their Services, Routes and RBAC stay: task 6 points
-# them at MCO, but the gate deployments remain the auth boundary either way.
+# The admin gates target MCO and remain the authorization boundary.
 for name in thanos-query-admin thanos-query-admin-openshift \
   osac-observability-query-allowlist osac-observability-admin-credentials \
   osac-observability-preflight; do
@@ -578,7 +586,20 @@ for name in thanos-query-admin thanos-query-admin-openshift; do
 done
 acm_policies="${TMP_DIR}/acm-networkpolicies.yaml"
 extract_kind_ns "${acm}" NetworkPolicy osac-observability >"${acm_policies}"
-expect_count "${acm_policies}" '^kind: NetworkPolicy' 2
+expect_count "${acm_policies}" '^kind: NetworkPolicy' 3
+extract_kind_name "${acm}" NetworkPolicy osac-coo-federation >"${TMP_DIR}/coo-policy"
+require "${TMP_DIR}/coo-policy" 'prometheus: osac-applications'
+require "${TMP_DIR}/coo-policy" 'kubernetes.io/metadata.name: "verified-agent-ns"'
+require "${TMP_DIR}/coo-policy" 'app.kubernetes.io/name: "verified-agent"'
+require "${TMP_DIR}/coo-policy" 'port: 9090'
+require "${acm_dep}" 'name: OSAC_OBSERVABILITY_BACKEND'
+expect_count "${acm}" '^                  targetObservedAt:' 2
+reject "${enabled}" 'targetObservedAt:'
+reject "${disabled}" 'name: OSAC_OBSERVABILITY_BACKEND'
+reject "${disabled}" 'resources: ["clusterversions"]'
+require "${acm}" 'resources: ["clusterversions"]'
+reject "${enabled}" 'name: OSAC_OBSERVABILITY_BACKEND'
+reject "${enabled}" 'resources: ["clusterversions"]'
 require "${acm_policies}" 'prometheus: osac-applications'
 require "${acm_policies}" 'port: 8080'
 require "${acm_policies}" 'name: thanos-query-auth-proxy'
@@ -595,6 +616,7 @@ echo "checking ACM mode passes the query prerequisites to the gate"
 # hard-coded API version as truth.
 require "${acm_jobs}" 'name: OBS_BACKEND'
 require "${acm_jobs}" 'value: "acm"'
+require "${acm_jobs}" 'invalid or empty ca.crt'
 require "${acm_jobs}" 'name: OBS_ACM_QUERY_URL'
 require "${acm_jobs}" 'value: "https://observability.example.com/api/metrics"'
 require "${acm_jobs}" 'name: OBS_ACM_QUERY_CA_CONFIG_MAP'
@@ -623,13 +645,7 @@ echo "checking ACM COO collection (acm-coo-selection)"
 # only the COO Prometheus can select them. The task-0 record marks the served
 # rhobs APIs UNVERIFIED, so the test render supplies them through
 # --api-versions exactly like CRD_ARGS does for the coreos group: a cluster
-# that does not serve the group fails the capability guard and renders no
-# monitor instead of applying an unverified API version as truth.
-ACM_CRD_ARGS=(
-  --api-versions monitoring.rhobs/v1/ServiceMonitor
-  --api-versions monitoring.rhobs/v1alpha1/MonitoringStack
-   --api-versions monitoring.rhobs/v1alpha1/ScrapeConfig
-)
+# that does not serve the group must fail the enabled install.
 acm_coo="${TMP_DIR}/acm-coo.yaml"
 "${HELM_BIN}" "${COMMON_ARGS[@]}" "${ACM_CRD_ARGS[@]}" \
   "${ACM_ARGS[@]}" "${METERING_ARGS[@]}" >"${acm_coo}"
@@ -660,6 +676,7 @@ import sys, re, yaml
 def profiles(path):
     docs = [d for d in yaml.safe_load_all(open(path)) if d]
     assert not any(d['kind'] in ('ClusterManagementAddOn','PrometheusAgent') for d in docs)
+    assert all(d["spec"]["scrapeInterval"] == "15s" for d in docs if d["kind"] == "ScrapeConfig")
     placements = [d for d in docs if d['kind']=='Placement']
     assert len(placements)==(1 if path==sys.argv[1] else 2)
     tenant = {'clusterID':'22222222-2222-2222-2222-222222222222', 'local-cluster':'false'}
@@ -762,7 +779,8 @@ acm_coo_sms="${TMP_DIR}/acm-coo-servicemonitors.yaml"
 extract_kind "${acm_coo}" ServiceMonitor >"${acm_coo_sms}"
 expect_count "${acm_coo_sms}" '^kind: ServiceMonitor' 9
 expect_count "${acm_coo_sms}" '^apiVersion: monitoring.rhobs/v1$' 9
-expect_count "${acm_coo_sms}" 'interval: "30s"' 10
+expect_count "${acm_coo_sms}" 'interval: "30s"' 9
+expect_count "${acm_coo_sms}" 'interval: "15s"' 1
 extract_kind_name "${acm_coo}" ServiceMonitor inventory-exporter >"${TMP_DIR}/exporter-monitor"
 require "${TMP_DIR}/exporter-monitor" 'honorLabels: true'
 require "${TMP_DIR}/exporter-monitor" 'replacement: inventory-exporter'
@@ -857,26 +875,20 @@ if [ -s "${acm_coo_secrets}" ]; then
   fail "the ACM observability render must not create a Secret"
 fi
 
-# Without the rhobs APIs served, ACM mode renders no monitor and no stack:
-# the capability guard fails closed instead of emitting an unverified API
-# version against a cluster that does not serve it. The scrape RBAC and the
-# CA ConfigMap belong to the stack identity and are gone with it.
-acm_coo_nocrd="${TMP_DIR}/acm-coo-nocrd.yaml"
-"${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
-  "${ACM_ARGS[@]}" "${METERING_ARGS[@]}" >"${acm_coo_nocrd}"
-extract_kind "${acm_coo_nocrd}" ServiceMonitor >"${TMP_DIR}/acm-coo-nocrd-sms"
-expect_count "${TMP_DIR}/acm-coo-nocrd-sms" '^kind: ServiceMonitor' 0
-extract_kind "${acm_coo_nocrd}" MonitoringStack >"${TMP_DIR}/acm-coo-nocrd-stacks"
-expect_count "${TMP_DIR}/acm-coo-nocrd-stacks" '^kind: MonitoringStack' 0
-# With no rhobs monitor to reference it, the CA ConfigMap is gone too.
-reject "${acm_coo_nocrd}" 'name: osac-applications-prometheus'
-reject "${acm_coo_nocrd}" 'name: osac-observability-coo-ca'
+for ((i=0; i<8; i+=2)); do
+  expect_render_failure "acm-missing-$i" "ACM requires ${ACM_CRD_ARGS[i+1]}" \
+    "${ACM_ARGS[@]}" "${ACM_CRD_ARGS[@]:0:i}" "${ACM_CRD_ARGS[@]:i+2}"
+done
+expect_render_failure acm-unverified 'prerequisitesVerified' "${ACM_ARGS[@]}" "${ACM_CRD_ARGS[@]}" \
+  --set global.observability.acm.prerequisitesVerified=false
+expect_render_failure acm-no-agent 'federationApp' "${ACM_ARGS[@]}" "${ACM_CRD_ARGS[@]}" \
+  --set global.observability.acm.federationApp=
 
 echo "checking ACM mode does not require the standalone bucket settings"
 # The bucket settings and the Thanos image tag belong to the standalone store;
 # ACM mode must render without them and must not fail on their absence.
 "${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
-  --set global.observability.enabled=true \
+  "${ACM_CRD_ARGS[@]}" --set global.observability.enabled=true \
   --set global.observability.backend=acm \
   --set global.observability.acm.queryURL=https://observability.example.com/api/metrics \
   --set global.observability.acm.queryCAConfigMap=acm-query-ca \

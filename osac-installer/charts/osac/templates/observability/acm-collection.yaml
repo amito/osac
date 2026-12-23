@@ -15,6 +15,7 @@ metadata:
   labels:
     app.kubernetes.io/component: {{ ternary "user-workload" "platform" $hub }}-metrics-collector
 spec:
+  scrapeInterval: 15s
   metricsPath: /federate
   honorLabels: true
   {{- if $hub }}

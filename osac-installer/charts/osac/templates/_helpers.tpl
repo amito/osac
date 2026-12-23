@@ -325,8 +325,7 @@ cannot express.
 {{- if and $observabilityEnabled (ne $backend "standalone") (ne $backend "acm") -}}
   {{- fail (printf "global.observability.backend must be \"standalone\" or \"acm\" (got %q)" $backend) }}
 {{- end -}}
-{{- /* ACM mode prerequisites: the three values are the query contract task 0
-     confirmed as the only supported auth mechanism. One named error per
+{{- /* ACM mode prerequisites: validate the configured query contract. One named error per
      missing value, so the operator learns the whole shape at once. The
      checks run only while observability is enabled: a disabled install
      renders nothing observability-related and must not fail on values it
@@ -350,6 +349,20 @@ cannot express.
      renders; the ACM-mode render fails instead of passing garbage to the
      MonitoringStack the operator would reject at apply time. */ -}}
 {{- if and $observabilityEnabled (eq $backend "acm") -}}
+  {{- range $api := list "monitoring.rhobs/v1/ServiceMonitor" "monitoring.rhobs/v1alpha1/MonitoringStack" "monitoring.rhobs/v1alpha1/ScrapeConfig" "cluster.open-cluster-management.io/v1beta1/Placement" -}}
+    {{- if not ($.Capabilities.APIVersions.Has $api) -}}
+      {{- fail (printf "ACM requires %s" $api) -}}
+    {{- end -}}
+  {{- end -}}
+  {{- if ne $acm.prerequisitesVerified true -}}
+    {{- fail "Set global.observability.acm.prerequisitesVerified only after verifying hub readiness, isolation, profile activation and retention" -}}
+  {{- end -}}
+  {{- if not $acm.federationNamespace -}}
+    {{- fail "ACM requires a verified federationNamespace" -}}
+  {{- end -}}
+  {{- if not $acm.federationApp -}}
+    {{- fail "ACM requires a verified federationApp" -}}
+  {{- end -}}
   {{- $acmCollection := $acm.collection | default dict -}}
   {{- $acmRetention := $acmCollection.retention | default "" | toString -}}
   {{- if or (not (regexMatch $observabilityPattern $acmRetention)) (not (regexMatch "[1-9]" $acmRetention)) -}}

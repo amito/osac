@@ -107,6 +107,26 @@ Gates: task 1 (preflight validation of required APIs) and task 2
 
 #### ACM role federation (UNVERIFIED, task 4)
 
+**Before enabling ACM**, verify the installed hub, query endpoint, agent and
+ruler are ready, the profile bindings below are active, and raw history is
+retained for 365d or an explicitly approved equivalent. Check the CLI hook
+image includes OpenSSL and the first certificate in `ca.crt` is a valid CA
+for the actual endpoint. Verify discovery of the rhobs ServiceMonitor,
+MonitoringStack and ScrapeConfig versions below and
+`cluster.open-cluster-management.io/v1beta1/Placement`. Stage and verify
+shared profile registration with the platform operator; Helm never owns it.
+
+In `global.observability.acm`, set `federationNamespace` and `federationApp`
+to the verified agent namespace and its `app.kubernetes.io/name` pod label.
+Check this pair selects only the trusted agent and untrusted users cannot
+create or label pods there. Verify the stack pod labels below and effective
+NetworkPolicy enforcement, including any additive grants. Only that agent
+may connect to the stack on TCP 9090. Check a denied request from an
+unrelated pod as well as successful federation; operators use authorized
+pod port-forward, not a second network allow rule. Only after those checks
+set `prerequisitesVerified: true`; leave it false if any fact is unknown.
+Recheck on upgrade and when identities or hub policy change.
+
 In `global.observability.acm.collection.clusterIDs` list verified ClusterVersion
 UUIDs under `virt`, `caas` (hosts only) and `bmaas`. Check the ManagedCluster
 `clusterID` label matches and bind the relevant managed cluster sets to
@@ -144,7 +164,7 @@ this on the approved sandbox and records the results here:
    `oc api-resources | grep -E 'monitoring.rhobs|monitoring.coreos'`
    (resolves the A1 API-group inconsistency; the chart renders
    `monitoring.rhobs/v1alpha1` for the stack and `monitoring.rhobs/v1` for
-   the monitors and renders nothing when the group is not served).
+   the monitors and rejects an incomplete ACM installation).
 2. After an ACM-mode install, check every expected COO target reports
    `up=1`, including the TLS endpoints: port-forward the stack Prometheus
    (`oc -n osac-observability port-forward pod/osac-applications-prometheus-0 9090`)
@@ -160,8 +180,7 @@ this on the approved sandbox and records the results here:
    `monitoring.rhobs/v1` only).
 4. Record the actual federation cadence and lag and retune
    `global.observability.acm.collection.retention` (default 24h, a buffer
-   sized above the documented 300s MCOA agent interval, not a measured
-   value).
+   rather than a measured value).
 5. UNVERIFIED CA-resolution assumption: the TLS monitors reference the
    annotated `osac-observability-coo-ca` ConfigMap in their own namespace
    (the same convention as their authorization Secret), and the chart
@@ -218,10 +237,10 @@ UNVERIFIED, needs the approved sandbox and the platform owners:
   API connectivity. Restart both deployments after CA changes.
 - Repeat all five operations through both Routes, alternating identities.
   Check 401 without credentials and authenticated `/api/v1/targets` rejection
-  (501 at the allowlist; the scoped OpenShift gate returns 400 first).
+  (501 at the allowlist; scoped gates return 400 first).
   Include repeated selectors and verify provider-only and unclassified
-  metadata never reach infrastructure admins. The provider gate remains
-  unscoped: confirm the upstream tenant contains only authorized data.
+  metadata never reach infrastructure admins. Verify the ACM provider gate
+  returns only `visibility=~"platform|provider"`, never unclassified data.
 - Verify the hub evaluates cross-cluster joins: query a join of one
   series from each of two managed clusters on the identity labels and
   confirm the result.
@@ -275,7 +294,11 @@ corresponding MCO `clusterID` on an actual resource sample and with
 the guest ID or a runtime alias. The target operator credential needs `get`
 on `config.openshift.io/clusterversions` named `version`. An unreadable
 identity suppresses ownership; Volume has no verified PVC target and is
-therefore omitted. Verify again after target replacement.
+therefore omitted. Verify again after target replacement. In ACM mode the
+operator refreshes `targetObservedAt` (Unix seconds) every 20s. Interrupt
+target reads while management relists succeed: after 60s neither VM nor
+hosted-cluster ownership should remain. Check both clocks are synchronized;
+missing and future observations are rejected.
 
 Before enabling joins, check the COO pods in `osac-observability` match
 `app.kubernetes.io/name=prometheus,prometheus=osac-applications`. Check
@@ -342,6 +365,12 @@ Gates: tasks 2, 4, 5 and 7.
 | `kubevirt_vmi_cpu_usage_seconds_total` | `osac:vm_cpu_usage_cores:rate5m` | cores |
 | `kubelet_volume_stats_used_bytes` | `osac:volume_used_bytes` | bytes |
 
+Each hub and workload federation profile explicitly scrapes every 15s,
+not the 300s agent default. The inventory monitor also scrapes every 15s.
+Check actual end-to-end ages stay below 60s at each evaluation and the
+latest owner covers the raw timestamp; the default 300s would prevent
+warm-up and leave too few samples for `rate` over five minutes.
+
 Each minute, `osac:vm_owner:unique` and `osac:volume_owner:unique` require
 one distinct owner (including UID when available) in the last minute per
 workload cluster, namespace and name or persistentvolumeclaim. Six consecutive
@@ -393,7 +422,11 @@ Neither check proves history is recoverable.
    bases MCO_URL, PLATFORM_URL and PROVIDER_URL (before `/api/v1`), and
    MCO_AUTH, PLATFORM_AUTH, PROVIDER_AUTH as paths to separate protected curl
    header files for the auditor and two personas. Use trusted TLS roots.
-   Set HISTORY_TIME to a Unix timestamp before a known ownership transfer,
+   Set EXPECTED_OWNERS to the independently verified complete JSON array of
+   provider label sets, for example
+   `[{"osac_tenant":"org-a","osac_project":"one"},{"osac_tenant":"org-b"}]`
+   (omit the project key when absent). Set HISTORY_TIME to a Unix timestamp
+   before a known ownership transfer,
    MAX_LAG_SECONDS to the agreed bound, RAW_QUERY to the equivalent raw VM
    total scoped to the two clusters, and CAPACITY_QUERY to the deployment's
    ingestion rate expression. Run `bash osac-installer/scripts/test-observability-acm.sh`

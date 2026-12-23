@@ -24,9 +24,6 @@
 {{- $audiences := $keycloak.adminAudience | default "osac-ui,osac-cli" | toString -}}
 {{- $adminRole := $keycloak.keycloakAdminRole | default "cloud-provider-admin" -}}
 {{- $openshiftGroup := $admin.openshiftGroup | default "osac-cloud-infrastructure-admins" -}}
-{{- /* Both admin paths share one implementation of the endpoint set and
-       neither adds a matcher: the sidecar forwards the request exactly as the
-       authorised admin sent it. */ -}}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -64,6 +61,12 @@ spec:
               value: ":9092"
             - name: MODE
               value: keycloak
+            {{- if $acm }}
+            - name: SCOPE_LABEL
+              value: visibility
+            - name: SCOPE_VALUE
+              value: "platform|provider"
+            {{- end }}
             - name: ALLOWLIST_URL
               value: {{ $allowlistURL | quote }}
             - name: OIDC_ISSUER_URL

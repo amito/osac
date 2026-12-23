@@ -356,6 +356,11 @@ spec:
                     type: string
                   serviceAccountName:
                     type: string
+                  targetObservedAt:
+                    description: TargetObservedAt is the Unix time of the last verified
+                      target observation.
+                    format: int64
+                    type: integer
                 required:
                 - hostedClusterName
                 - namespace

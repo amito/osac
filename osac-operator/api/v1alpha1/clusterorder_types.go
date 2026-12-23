@@ -341,6 +341,8 @@ const (
 type ClusterOrderClusterReferenceType struct {
 	// HostingClusterID is the OpenShift cluster ID of the host, not the guest.
 	HostingClusterID string `json:"hostingClusterID,omitempty"`
+	// TargetObservedAt is the Unix time of the last verified target observation.
+	TargetObservedAt int64 `json:"targetObservedAt,omitempty"`
 	// ResourceUID identifies the observed HostedCluster, not the ClusterOrder.
 	ResourceUID string `json:"resourceUID,omitempty"`
 	// Namespace that contains the HostedCluster resource

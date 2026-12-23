@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"net/http/httputil"
 	"net/url"
 	"strings"
 	"testing"
@@ -57,7 +56,7 @@ func newTestHandler(t *testing.T, upstream *httptest.Server, logger *slog.Logger
 	if err != nil {
 		t.Fatalf("parse upstream: %v", err)
 	}
-	return newHandler(httputil.NewSingleHostReverseProxy(target), allowlist.Default(), logger)
+	return newHandler(standaloneProxy(target), allowlist.Default(), logger)
 }
 
 func discardLogger() *slog.Logger {

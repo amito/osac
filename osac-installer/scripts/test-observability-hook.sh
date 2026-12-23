@@ -66,12 +66,13 @@ case "$*" in
       exit 1
     fi
     ;;
-  "get configmap "*" -n osac-observability")
+  "get configmap "*" -n osac-observability"*)
     if [ "${STUB_CA_CONFIGMAP:-missing}" != "present" ]; then
       name=$(printf '%s' "$*" | cut -d' ' -f3)
       echo "Error from server (NotFound): configmaps \"${name}\" not found" >&2
       exit 1
     fi
+    if [[ $* == *jsonpath=* ]]; then cat "${STUB_CA_FILE}"; fi
     ;;
   "get statefulset thanos-receive -n osac-observability --ignore-not-found -o name")
     case "${STUB_STANDALONE_RECEIVE:-absent}" in
@@ -119,7 +120,8 @@ expect_exit() {
   local output="${TMP_DIR}/${name}.log"
   local status=0
   # shellcheck disable=SC2086 # the extra arguments are KEY=VALUE assignments
-  env "$@" bash "${GATE}" >"${output}" 2>&1 || status=$?
+  env "$@" bash -c 'source "$1"; if [[ $backend == acm ]]; then source "$2"; fi' _ \
+    "${GATE}" "${GATE%/*}/validate-acm-ca.sh" >"${output}" 2>&1 || status=$?
   if [ "${status}" != "${expected_status}" ]; then
     echo "ERROR: ${name} exited ${status}, expected ${expected_status}" >&2
     cat "${output}" >&2
@@ -222,6 +224,9 @@ expect_exit disabled 0 'observability is disabled; skipping prerequisites' \
   OBSERVABILITY_ENABLED=false
 
 # ---- ACM backend branches ----
+export STUB_CA_FILE="${TMP_DIR}/ca.crt"
+openssl req -x509 -newkey rsa:2048 -nodes -subj /CN=test -days 1 \
+  -keyout "${TMP_DIR}/key" -out "${STUB_CA_FILE}" 2>/dev/null
 # backend=acm must not require the standalone bucket settings: no Secret with
 # AWS keys, no endpoint DNS check. It must create the namespace (the gates run
 # there) and require the query CA ConfigMap.
@@ -269,8 +274,7 @@ expect_exit acm-first-install-creates-namespace 0 \
 expect_calls "${acm_first_install_calls}" \
   'create namespace osac-observability'
 
-# A live switch from standalone to ACM is rejected until task 7's safe
-# cutover exists: silently retiring Receive while it still holds the only
+# A live switch is rejected: silently retiring Receive while it holds the only
 # copy of the history would strand the platform write path. The probe uses
 # the standalone Receive StatefulSet, which no ACM-mode render creates.
 expect_exit acm-live-switch-rejected 1 \
@@ -342,7 +346,16 @@ lookup_case 'legacy osac' "$uwm" '{data: {config.yaml: "prometheus: {remoteWrite
 for malformed in '[' 'prometheusK8s: scalar' 'prometheusK8s: {remoteWrite: {}}' 'prometheusK8s: {remoteWrite: [scalar]}'; do
   lookup_case 'cannot verify' "$platform" "{data: {config.yaml: \"$malformed\"}}"
 done
-lookup_case 'standalone inventory' apps/v1/StatefulSet/osac-observability/thanos-store '{kind: StatefulSet}'
+lookup_case 'standalone inventory' apps/v1/Deployment/osac-observability/thanos-store '{kind: Deployment}'
+lookup_case 'standalone inventory' apps/v1/StatefulSet/osac-observability/thanos-compactor '{kind: StatefulSet}'
+lookup_case 'standalone inventory' apps/v1/Deployment/osac-observability/metrics-stamper '{kind: Deployment}'
+lookup_case 'standalone inventory' apps/v1/StatefulSet/osac-observability/thanos-receive '{kind: StatefulSet}'
 lookup_case 'standalone inventory' apps/v1/Deployment/osac-observability/thanos-query '{kind: Deployment}'
 lookup_case 'standalone inventory' v1/PersistentVolumeClaim/osac-observability/ '{items: [{kind: PersistentVolumeClaim}]}'
+echo invalid >"${TMP_DIR}/invalid"
+for file in /dev/null "${TMP_DIR}/invalid"; do
+  expect_exit acm-bad-ca 1 'invalid or empty ca.crt' OBS_BACKEND=acm \
+    OBS_ACM_QUERY_URL=https://hub.example OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+    OBS_ACM_QUERY_TOKEN_AUDIENCE=osac STUB_CA_CONFIGMAP=present STUB_CA_FILE="$file"
+done
 echo 'Observability prerequisite gate checks passed.'

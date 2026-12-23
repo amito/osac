@@ -138,6 +138,9 @@ spec:
               set -e
               echo "=== Observability Prerequisite Validation ==="
 {{ .Files.Get "files/validate-observability.sh" | indent 14 }}
+              {{- if eq $backend "acm" }}
+{{ .Files.Get "files/validate-acm-ca.sh" | indent 14 }}
+              {{- end }}
               echo "=== Observability prerequisites passed ==="
           env:
             - name: HOME

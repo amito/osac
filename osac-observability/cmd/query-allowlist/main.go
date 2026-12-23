@@ -61,11 +61,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	proxy := &httputil.ReverseProxy{Director: func(request *http.Request) {
-		request.URL.Scheme = upstream.Scheme
-		request.URL.Host = upstream.Host
-		request.Host = upstream.Host
-	}}
+	proxy := standaloneProxy(upstream)
 	if ca, token := os.Getenv("UPSTREAM_CA_FILE"), os.Getenv("UPSTREAM_TOKEN_FILE"); ca != "" || token != "" {
 		proxy, err = authgate.NewMCOProxy(upstream, ca, token)
 		if err != nil {
@@ -83,6 +79,14 @@ func main() {
 		fmt.Fprintf(os.Stderr, "listen on %s: %v\n", cfg.ListenAddr, err)
 		os.Exit(1)
 	}
+}
+
+func standaloneProxy(upstream *url.URL) *httputil.ReverseProxy {
+	return &httputil.ReverseProxy{Director: func(request *http.Request) {
+		request.URL.Scheme = upstream.Scheme
+		request.URL.Host = upstream.Host
+		request.Host = upstream.Host
+	}}
 }
 
 func loadConfig(getenv func(string) string) (config, error) {

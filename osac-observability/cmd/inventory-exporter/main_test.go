@@ -25,7 +25,7 @@ func TestExporter(t *testing.T) {
 type source struct{}
 
 func (source) List(_ context.Context, k inventory.Kind) ([]inventory.Object, string, error) {
-	return []inventory.Object{{Kind: k, UID: "cr", ResourceUID: "actual", HostingClusterID: "host", Tenant: "org", HasProject: true, VMNamespace: "ns", VMName: "db", Namespace: "ns", Name: "disk", HostedNamespace: "cp", HostedCluster: "guest"}}, "1", nil
+	return []inventory.Object{{Kind: k, UID: "cr", TargetObservedAt: 100, ResourceUID: "actual", HostingClusterID: "host", Tenant: "org", HasProject: true, VMNamespace: "ns", VMName: "db", Namespace: "ns", Name: "disk", HostedNamespace: "cp", HostedCluster: "guest"}}, "1", nil
 }
 func (source) Watch(context.Context, inventory.Kind, string) (inventory.Watch, error) {
 	return idle{}, nil
@@ -35,6 +35,31 @@ type idle struct{}
 
 func (idle) Stop()                              {}
 func (idle) ResultChan() <-chan inventory.Event { return nil }
+
+// Target reads stopped at t=100. A successful management relist must not
+// extend either the VM or the hosted cluster observation.
+func TestTargetOutage(t *testing.T) {
+	for _, at := range []int64{99, 159, 160} {
+		now := func() time.Time { return time.Unix(at, 0) }
+		s := inventory.NewStore(inventory.StoreConfig{Source: source{}, Now: now})
+		s.Run(t.Context())
+		deadline := time.Now().Add(time.Second)
+		for _, ok := s.Snapshot(now()); !ok; _, ok = s.Snapshot(now()) {
+			if time.Now().After(deadline) {
+				t.Fatal("management relist failed")
+			}
+			time.Sleep(time.Millisecond)
+		}
+		w := httptest.NewRecorder()
+		handler(s, now).ServeHTTP(w, httptest.NewRequest("GET", "/metrics", nil))
+		for _, kind := range []string{"vm", "hosted_cluster"} {
+			if strings.Contains(w.Body.String(), "osac_"+kind+"_owner_info") != (at == 159) {
+				t.Errorf("unexpected ownership at %d: %s", at, w.Body)
+			}
+		}
+	}
+}
+
 func TestFreshAndExpired(t *testing.T) {
 	start := time.Unix(100, 0)
 	s := inventory.NewStore(inventory.StoreConfig{Source: source{}, Now: func() time.Time { return start }})

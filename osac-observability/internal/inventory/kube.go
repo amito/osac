@@ -113,9 +113,6 @@ func (w *kubernetesWatch) forward(kind Kind) {
 // has no scope to contribute to.
 func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object, bool) {
 	annotations := unstructuredObject.GetAnnotations()
-	if unstructuredObject.GetDeletionTimestamp() != nil {
-		return Object{}, false
-	}
 	tenant := annotations[TenantAnnotation]
 	if tenant == "" {
 		return Object{}, false
@@ -169,6 +166,11 @@ func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object,
 }
 
 func readPlacement(object *Object, cr *unstructured.Unstructured, ref string) {
+	// Termination withdraws only the ACM placement, not standalone scope.
+	if cr.GetDeletionTimestamp() != nil {
+		return
+	}
+	object.TargetObservedAt, _, _ = unstructured.NestedInt64(cr.Object, "status", ref, "targetObservedAt")
 	object.HostingClusterID, _, _ = unstructured.NestedString(cr.Object, "status", ref, "hostingClusterID")
 	object.ResourceUID, _, _ = unstructured.NestedString(cr.Object, "status", ref, "resourceUID")
 }

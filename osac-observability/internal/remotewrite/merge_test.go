@@ -17,6 +17,22 @@ const (
 	testNamespace  = "(osac|osac-csi|osac-observability)"
 )
 
+func TestCutoverRejectsAmbiguousLookup(t *testing.T) {
+	for _, data := range []string{
+		"p: &p {remoteWrite: [{name: osac, url: old}]}\nprometheusK8s: *p",
+		"prometheusK8s: {<<: {remoteWrite: [{name: osac, url: old}]}}",
+		"prometheusK8s: {remoteWrite: [{<<: {name: osac}, url: old}]}",
+		"prometheusK8s: {remoteWrite: [{name: other, name: osac, url: old}]}",
+		"prometheusK8s: {remoteWrite: [], remoteWrite: [{name: osac, url: old}]}",
+		"prometheusK8s: {}\nprometheusK8s: {remoteWrite: [{name: osac, url: old}]}",
+		"writer: &name osac\nprometheusK8s: {remoteWrite: [{name: *name, url: old}]}",
+	} {
+		if out, err := RemoveWriter([]byte(data), "prometheusK8s", "old"); err == nil || string(out) != data {
+			t.Errorf("accepted ambiguous writer: %s", data)
+		}
+	}
+}
+
 func TestCutoverProtectsSharedAnchor(t *testing.T) {
 	assertSharedAnchorProtected(t, `prometheusK8s:
   &rw remoteWrite:

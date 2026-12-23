@@ -305,14 +305,20 @@ for name in thanos-query-admin thanos-query-admin-openshift \
 done
 echo "checking the ACM backend keeps the gates without the local stack"
 # backend=acm must keep the two admin gates, their Services and their RBAC
-# while removing every standalone write-path resource. The gates still point
-# at thanos-query here; task 6 routes them to MCO. Names are checked per
+# while removing every standalone write-path resource. Names are checked per
 # extracted kind with end-anchored patterns: thanos-query-admin contains the
 # string thanos-query, so a plain reject on the full render would match the
 # gate that must stay.
 ACM_ARGS=(
   "${OBS_ARGS[@]}"
   --set global.observability.backend=acm
+  --api-versions monitoring.rhobs/v1/ServiceMonitor
+  --api-versions monitoring.rhobs/v1alpha1/MonitoringStack
+  --api-versions monitoring.rhobs/v1alpha1/ScrapeConfig
+  --api-versions cluster.open-cluster-management.io/v1beta1/Placement
+  --set global.observability.acm.prerequisitesVerified=true
+  --set global.observability.acm.federationNamespace=verified-agent-ns
+  --set global.observability.acm.federationApp=verified-agent
   --set global.observability.acm.queryURL=https://observability.example.com/api/metrics
   --set global.observability.acm.queryCAConfigMap=acm-query-ca
   --set global.observability.acm.queryTokenAudience=osac-observability
@@ -325,6 +331,7 @@ expect_count "${acm_sts}" '^  name: thanos-receive$' 0
 expect_count "${acm_sts}" '^  name: thanos-compactor$' 0
 acm_dep="${TMP_DIR}/acm-deployments.yaml"
 extract_kind "${acm}" Deployment >"${acm_dep}"
+require "${acm_dep}" 'value: "platform|provider"'
 expect_count "${acm_dep}" '^  name: thanos-store$' 0
 expect_count "${acm_dep}" '^  name: thanos-query$' 0
 expect_count "${acm_dep}" '^  name: metrics-stamper$' 0

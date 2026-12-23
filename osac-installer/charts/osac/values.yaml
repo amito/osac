@@ -85,13 +85,15 @@ global:
   observability:
     enabled: false
     # Which backend serves OSAC metrics. standalone (the default) deploys the
-    # OSAC-owned Thanos stack below. acm keeps only the admin query gates and
-    # reads from the ACM Multicluster Observability hub; selecting it requires
-    # the acm.* query prerequisites, and switching a live standalone
-    # deployment to it is rejected until the documented cutover procedure
-    # exists. Non-default throughout: existing installs keep standalone.
+    # OSAC-owned Thanos stack. acm uses COO collection and the shared hub.
+    # Follow the documented cutover; live in-place switches are blocked.
     backend: standalone
     acm:
+      # Opt in only after the README hub, profile, isolation and retention checks.
+      prerequisitesVerified: false
+      # Verified agent namespace and app.kubernetes.io/name pod label.
+      federationNamespace: ""
+      federationApp: ""
       # HTTPS base URL of the confirmed hub query endpoint, including the API
       # prefix (for example https://hub.example.com/api/metrics). Required
       # when backend is acm. Credentials never live here: the gates use a
@@ -109,9 +111,7 @@ global:
         clusterIDs: {}
         # Local retention of the COO MonitoringStack Prometheus that collects
         # OSAC application metrics in ACM mode. The hub keeps the long-term
-        # history, so this is only a scrape buffer sized above the task-0
-        # recorded MCOA federation cadence (a 300s agent interval); the
-        # Prometheus default of 120h dwarfs what a short federation gap needs.
+        # history, so this buffers short interruptions to 15s federation.
         # UNVERIFIED-tunable: task 0 marked the actual hub federation cadence
         # and lag UNVERIFIED, so 24h is a starting point, not a measured value.
         retention: 24h

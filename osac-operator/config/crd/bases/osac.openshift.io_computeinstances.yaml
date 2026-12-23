@@ -701,6 +701,11 @@ spec:
                     description: ResourceUID identifies the observed VirtualMachine,
                       not the ComputeInstance.
                     type: string
+                  targetObservedAt:
+                    description: TargetObservedAt is the Unix time of the last verified
+                      target observation.
+                    format: int64
+                    type: integer
                 required:
                 - kubeVirtVirtualMachineName
                 - namespace

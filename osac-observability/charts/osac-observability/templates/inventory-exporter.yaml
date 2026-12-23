@@ -75,7 +75,7 @@ spec:
   endpoints:
     - port: metrics
       path: /metrics
-      interval: {{ .Values.global.observability.collection.osacControlPlane | quote }}
+      interval: "15s"
       # Preserve workload namespace instead of the discovery namespace.
       honorLabels: true
       relabelings:

@@ -31,13 +31,14 @@ func handler(store *inventory.Store, now func() time.Time) http.Handler {
 	})
 	mux.HandleFunc("GET /metrics", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
-		snapshot, ok := store.Snapshot(now())
+		at := now()
+		snapshot, ok := store.Snapshot(at)
 		if !ok {
 			return
 		}
 		for _, f := range families {
 			for _, o := range snapshot.Ownerships() {
-				if o.Key.Kind != f.kind {
+				if o.Key.Kind != f.kind || !o.Fresh(at.Unix()) {
 					continue
 				}
 				fmt.Fprintf(w, `%s{workload_cluster_id="%s",namespace="%s",%s="%s",osac_tenant="%s",osac_has_project="%t"`, f.metric, escape.Replace(o.Key.ClusterID), escape.Replace(o.Key.Namespace), f.label, escape.Replace(o.Key.Name), escape.Replace(o.Tenant), o.HasProject)

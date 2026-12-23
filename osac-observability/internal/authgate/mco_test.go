@@ -96,7 +96,7 @@ func TestMCOUpstream(t *testing.T) {
 		}
 		return g
 	}
-	cpa, cia := build(""), build("platform")
+	cpa, cia := build("platform|provider"), build("platform")
 	send := func(g *Gate, method, path string, status int) *httptest.ResponseRecorder {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/v1/"+path, nil)
@@ -112,11 +112,11 @@ func TestMCOUpstream(t *testing.T) {
 		}
 		return w
 	}
-	// The unscoped CPA also sees an unlabeled fixture if the tenant contains one.
+	// Neither persona can enumerate unclassified fleet data.
 	metadata := map[string][2]string{
-		"labels":           {"platform_only\nprovider_only\nunclassified\n", "platform_only\n"},
-		"series":           {"up api\nother billing\nother unknown\n", "up api\n"},
-		"label/job/values": {"api\nbilling\nunknown\n", "api\n"},
+		"labels":           {"platform_only\nprovider_only\n", "platform_only\n"},
+		"series":           {"up api\nother billing\n", "up api\n"},
+		"label/job/values": {"api\nbilling\n", "api\n"},
 	}
 	for round, path := range []string{"query", "query_range", "labels", "series", "label/job/values"} {
 		method, params, n := "GET", "?match[]=up&match[]=other", 2
@@ -131,7 +131,7 @@ func TestMCOUpstream(t *testing.T) {
 				t.Errorf("%s role %d: got %q, want %q", path, i, response.Body.String(), want[i])
 			}
 			seen := response.Header().Get("Seen")
-			if !strings.HasPrefix(seen, method+" /tenant/api/v1/"+path+" Bearer "+credential+" ") || strings.Count(seen, `visibility="platform"`) != n*i {
+			if !strings.HasPrefix(seen, method+" /tenant/api/v1/"+path+" Bearer "+credential+" ") || strings.Count(seen, []string{`visibility=~"platform|provider"`, `visibility="platform"`}[i]) != n {
 				t.Error(seen)
 			}
 		}

@@ -9,19 +9,7 @@
        infrastructure; this stack selects only the monitors that carry the
        OSAC label below, and only in the namespaces the selector names, so a
        non-OSAC monitor is invisible to it by label and by namespace.
-       The task-0 record marks the served rhobs APIs UNVERIFIED, so the
-       template gates on the API being served and renders nothing otherwise:
-       a cluster without the COO group fails cleanly at render time (and the
-       preflight gate names it) instead of applying an unverified version as
-       truth. The selector key is OSAC's own, not a shared one like
-       kubernetes.io/part-of, so no other team's monitor is admitted. The
-       Prometheus image and its workloads belong to the COO operator; OSAC
-       only declares the specification.
-       No NetworkPolicy is shipped here: the release namespace has no
-       baseline isolation, so an Ingress policy selecting the metrics pods
-       would isolate the whole OSAC control plane. Reachability is the
-       default state; the sandbox verification (task 0 README, A1) checks
-       whether the platform later requires an explicit allow rule. */ -}}
+       The umbrella rejects incomplete API discovery before installation. */ -}}
 {{- if .Capabilities.APIVersions.Has "monitoring.rhobs/v1alpha1/MonitoringStack" }}
 apiVersion: monitoring.rhobs/v1alpha1
 kind: MonitoringStack
@@ -55,7 +43,7 @@ spec:
   # Short local retention: the hub's MCO Thanos keeps the long-term history,
   # so the stack only buffers scrapes across a federation gap. The default
   # comes from global.observability.acm.collection.retention (24h), sized
-  # above the 300s MCOA agent cadence task 0 recorded; UNVERIFIED-tunable.
+  # above the configured 15s federation interval; verify actual lag.
   retention: {{ $acmCollection.retention | default "24h" | quote }}
   prometheusConfig:
     # Two replicas keep scrapes alive through a pod restart; the stack

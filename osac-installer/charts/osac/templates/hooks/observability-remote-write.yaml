@@ -52,7 +52,7 @@
     {{- if $job -}}
       {{- fail "legacy osac remoteWrite found: verify replacement collection and follow the operator cutover procedure" -}}
     {{- end -}}
-    {{- if or (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-receive") (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-store") (lookup "apps/v1" "Deployment" "osac-observability" "thanos-query") ((lookup "v1" "PersistentVolumeClaim" "osac-observability" "").items) -}}
+    {{- if or (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-receive") (lookup "apps/v1" "Deployment" "osac-observability" "thanos-store") (lookup "apps/v1" "StatefulSet" "osac-observability" "thanos-compactor") (lookup "apps/v1" "Deployment" "osac-observability" "metrics-stamper") (lookup "apps/v1" "Deployment" "osac-observability" "thanos-query") ((lookup "v1" "PersistentVolumeClaim" "osac-observability" "").items) -}}
       {{- fail "standalone inventory or PVCs present: in-place ACM migration blocked; use a parallel sandbox" -}}
     {{- end -}}
   {{- else if lookup "v1" "Secret" "openshift-user-workload-monitoring" "osac-observability-uwm-ca" -}}

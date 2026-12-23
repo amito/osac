@@ -319,7 +319,7 @@
             },
             "backend": {
               "type": "string",
-              "description": "Which backend serves OSAC metrics. standalone (the default) deploys the OSAC-owned Thanos stack; acm keeps only the admin query gates and reads from the ACM Multicluster Observability hub. Selecting acm requires the acm.* query prerequisites at render time; a live switch from standalone is rejected by the pre-install gate until the documented cutover procedure exists.",
+              "description": "Standalone deploys OSAC Thanos. ACM requires verified hub, federation and isolation prerequisites; follow the documented cutover instead of switching in place.",
               "enum": ["standalone", "acm"],
               "default": "standalone"
             },
@@ -327,6 +327,9 @@
               "type": "object",
               "description": "Query contract for the ACM Multicluster Observability backend. Required in full when backend is acm. Endpoint credentials never live in values: the gates authenticate with a projected service-account token.",
               "properties": {
+                "prerequisitesVerified": {"type": "boolean", "default": false},
+                "federationNamespace": {"type": "string", "maxLength": 63, "pattern": "^([a-z0-9]([-a-z0-9]*[a-z0-9])?)?$"},
+                "federationApp": {"type": "string", "maxLength": 63, "pattern": "^([a-zA-Z0-9]([-a-zA-Z0-9_.]*[a-zA-Z0-9])?)?$"},
                 "queryURL": {
                   "type": "string",
                   "description": "HTTPS base URL of the confirmed hub query endpoint, including the API prefix (for example https://hub.example.com/api/metrics). Required when backend is acm.",

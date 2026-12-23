@@ -3,8 +3,8 @@
 # entry, and Helm propagates global.* unchanged into every subchart.
 #
 # global.observability.backend selects the metrics backend: standalone (the
-# default) renders the OSAC-owned Thanos stack below; acm renders only the
-# admin query gates and their shared Services and NetworkPolicies, and reads
+# default) renders the OSAC-owned Thanos stack below; acm renders the inventory
+# exporter and admin gates with network policies, and reads
 # samples from the ACM Multicluster Observability hub configured through
 # global.observability.acm.*.
 global: {}

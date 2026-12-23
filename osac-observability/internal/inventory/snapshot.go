@@ -52,6 +52,7 @@ type Object struct {
 	// workload. UID above is only the management CR's watch identity.
 	HostingClusterID string
 	ResourceUID      string
+	TargetObservedAt int64
 
 	Tenant     string
 	Project    string

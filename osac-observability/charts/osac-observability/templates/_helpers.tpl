@@ -12,9 +12,8 @@
 {{- end -}}
 
 {{/* True when the standalone Thanos stack (Receive, Query, Store, Compactor,
-     stamper and its storage config) must render. ACM mode keeps only the
-     admin query gates and the shared Services and NetworkPolicies they
-     need. The helper emits "true" or nothing: a rendered "false" would be a
+     stamper and its storage config) must render. ACM uses the hub,
+     admin gates and inventory exporter. The helper emits "true" or nothing: a rendered "false" would be a
      non-empty string, which every `if include` treats as true. */}}
 {{- define "osac-observability.standaloneStack" -}}
 {{- if and (dig "observability" "enabled" false (.Values.global | default dict)) (eq (include "osac-observability.backend" .) "standalone") -}}

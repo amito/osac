@@ -2,6 +2,8 @@ package controller
 
 import (
 	"context"
+	"os"
+	"time"
 
 	"github.com/google/uuid"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -9,7 +11,21 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
-// +kubebuilder:rbac:groups=config.openshift.io,resources=clusterversions,resourceNames=version,verbs=get
+// Renew well inside the exporter's one-minute observation lease. Do not
+// write status again on the immediate reconcile caused by our own update.
+const identityRefresh = 20 * time.Second
+
+func acmObservability() bool { return os.Getenv("OSAC_OBSERVABILITY_BACKEND") == "acm" }
+
+func observationTime(id, uid, previousID, previousUID string, previous, observed int64) int64 {
+	if id == "" || uid == "" {
+		return 0
+	}
+	if id == previousID && uid == previousUID && previous <= observed && observed-previous < int64(identityRefresh/time.Second) {
+		return previous
+	}
+	return observed
+}
 
 // Use the same client that observed the workload. Identity is optional for
 // provisioning; on read failure the next status write withdraws attribution.

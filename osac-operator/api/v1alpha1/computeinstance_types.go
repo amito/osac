@@ -289,6 +289,8 @@ const (
 type VirtualMachineReferenceType struct {
 	// HostingClusterID is the OpenShift cluster ID observed on the VM target.
 	HostingClusterID string `json:"hostingClusterID,omitempty"`
+	// TargetObservedAt is the Unix time of the last verified target observation.
+	TargetObservedAt int64 `json:"targetObservedAt,omitempty"`
 	// ResourceUID identifies the observed VirtualMachine, not the ComputeInstance.
 	ResourceUID string `json:"resourceUID,omitempty"`
 	// Namespace that contains the VirtualMachine resources
