@@ -568,16 +568,19 @@ require "${acm_jobs}" 'name: osac-observability-preflight'
 echo "checking ACM keeps the shared Services and NetworkPolicies"
 acm_services="${TMP_DIR}/acm-services.yaml"
 extract_kind_ns "${acm}" Service osac-observability >"${acm_services}"
-expect_count "${acm_services}" '^kind: Service' 2
+expect_count "${acm_services}" '^kind: Service' 3
+require "${acm_services}" 'name: inventory-exporter'
+require "${acm_dep}" '- /inventory-exporter'
+reject "${enabled}" 'name: inventory-exporter'
+reject "${disabled}" 'name: inventory-exporter'
 for name in thanos-query-admin thanos-query-admin-openshift; do
   require "${acm_services}" "name: ${name}"
 done
 acm_policies="${TMP_DIR}/acm-networkpolicies.yaml"
 extract_kind_ns "${acm}" NetworkPolicy osac-observability >"${acm_policies}"
-# The auth-proxy gate policy is the only one left; it admits the router on
-# 9092 and nothing else. The policies selecting the retired Thanos roles are
-# gone with them.
-expect_count "${acm_policies}" '^kind: NetworkPolicy' 1
+expect_count "${acm_policies}" '^kind: NetworkPolicy' 2
+require "${acm_policies}" 'prometheus: osac-applications'
+require "${acm_policies}" 'port: 8080'
 require "${acm_policies}" 'name: thanos-query-auth-proxy'
 require "${acm_policies}" 'port: 9092'
 require "${acm_policies}" 'network.openshift.io/policy-group: ingress'
@@ -667,9 +670,15 @@ expect_count "${disabled_stacks}" '^kind: MonitoringStack' 0
 # selected by the platform Prometheus or UWM anymore.
 acm_coo_sms="${TMP_DIR}/acm-coo-servicemonitors.yaml"
 extract_kind "${acm_coo}" ServiceMonitor >"${acm_coo_sms}"
-expect_count "${acm_coo_sms}" '^kind: ServiceMonitor' 8
-expect_count "${acm_coo_sms}" '^apiVersion: monitoring.rhobs/v1$' 8
-expect_count "${acm_coo_sms}" 'interval: "30s"' 9
+expect_count "${acm_coo_sms}" '^kind: ServiceMonitor' 9
+expect_count "${acm_coo_sms}" '^apiVersion: monitoring.rhobs/v1$' 9
+expect_count "${acm_coo_sms}" 'interval: "30s"' 10
+extract_kind_name "${acm_coo}" ServiceMonitor inventory-exporter >"${TMP_DIR}/exporter-monitor"
+require "${TMP_DIR}/exporter-monitor" 'honorLabels: true'
+require "${TMP_DIR}/exporter-monitor" 'replacement: inventory-exporter'
+# All nine application endpoints must reject impersonated inventory samples.
+expect_count "${acm_coo_sms}" 'regex: osac_(vm|volume|hosted_cluster)_owner_info' 9
+reject "${TMP_DIR}/exporter-monitor" 'action: drop'
 require "${acm_coo_sms}" 'port: metrics'
 require "${acm_coo_sms}" 'port: http'
 require "${acm_coo_sms}" 'scheme: http'
@@ -683,9 +692,9 @@ require "${acm_coo_sms}" 'name: osac-observability-coo-ca'
 require "${acm_coo_sms}" 'key: service-ca.crt'
 require "${acm_coo_sms}" 'app.kubernetes.io/name: metering'
 # Every monitor carries the OSAC selection label so the MonitoringStack's
-# resourceSelector finds exactly the eight; without the label a monitor is
+# resourceSelector finds all nine; without the label a monitor is
 # silently dropped by the stack and its series never reach the hub.
-expect_count "${acm_coo_sms}" 'osac.openshift.io/monitoring: applications' 8
+expect_count "${acm_coo_sms}" 'osac.openshift.io/monitoring: applications' 9
 # The relabel jobs are preserved per endpoint, including the adapter job
 # derived from the Service label.
 for job in \

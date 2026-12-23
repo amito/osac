@@ -5,6 +5,10 @@ metadata:
   labels:
     {{- include "osac-operator.labels" . | nindent 4 }}
 rules:
+- apiGroups: ["config.openshift.io"]
+  resources: ["clusterversions"]
+  resourceNames: ["version"]
+  verbs: ["get"]
 - apiGroups:
   - ""
   resources:

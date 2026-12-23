@@ -33,6 +33,35 @@ func unstructuredObject(kind Kind, annotations map[string]string) *unstructured.
 	return object
 }
 
+func TestTargetPlacement(t *testing.T) {
+	for _, tc := range []struct {
+		kind      Kind
+		ref, name string
+	}{
+		{KindComputeInstances, "virtualMachineReference", "kubeVirtVirtualMachineName"},
+		{KindClusterOrders, "clusterReference", "hostedClusterName"},
+	} {
+		cr := unstructuredObject(tc.kind, map[string]string{TenantAnnotation: "tenant"})
+		ref := map[string]any{tc.name: "guest", "namespace": "ns", "resourceUID": "target-uid"}
+		cr.Object["status"] = map[string]any{tc.ref: ref}
+		for _, id := range []string{"host-a", "host-b", ""} {
+			ref["hostingClusterID"] = id
+			o, ok := toObject(tc.kind, cr)
+			if !ok {
+				t.Fatal("lost standalone scope")
+			}
+			got := BuildSnapshot([]Object{o}).Ownerships()
+			if id == "" {
+				if len(got) != 0 {
+					t.Fatal("unplaced resource published")
+				}
+			} else if len(got) != 1 || got[0].Key.ClusterID != id || got[0].ResourceUID != "target-uid" {
+				t.Fatalf("wrong hosting identity: %+v", got)
+			}
+		}
+	}
+}
+
 func TestToObject(t *testing.T) {
 	t.Run("cluster order", func(t *testing.T) {
 		object := unstructuredObject(KindClusterOrders, map[string]string{

@@ -113,6 +113,9 @@ func (w *kubernetesWatch) forward(kind Kind) {
 // has no scope to contribute to.
 func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object, bool) {
 	annotations := unstructuredObject.GetAnnotations()
+	if unstructuredObject.GetDeletionTimestamp() != nil {
+		return Object{}, false
+	}
 	tenant := annotations[TenantAnnotation]
 	if tenant == "" {
 		return Object{}, false
@@ -136,6 +139,7 @@ func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object,
 		}
 		object.HostedCluster = cluster
 		object.HostedNamespace = namespace
+		readPlacement(&object, unstructuredObject, "clusterReference")
 	case KindComputeInstances:
 		vmName, _, _ := unstructured.NestedString(unstructuredObject.Object,
 			"status", "virtualMachineReference", "kubeVirtVirtualMachineName")
@@ -146,6 +150,7 @@ func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object,
 		}
 		object.VMName = vmName
 		object.VMNamespace = vmNamespace
+		readPlacement(&object, unstructuredObject, "virtualMachineReference")
 		object.TenantNamespace, _, _ = unstructured.NestedString(unstructuredObject.Object,
 			"status", "tenantReference", "namespace")
 		if object.TenantNamespace == "" {
@@ -161,4 +166,9 @@ func toObject(kind Kind, unstructuredObject *unstructured.Unstructured) (Object,
 		return Object{}, false
 	}
 	return object, true
+}
+
+func readPlacement(object *Object, cr *unstructured.Unstructured, ref string) {
+	object.HostingClusterID, _, _ = unstructured.NestedString(cr.Object, "status", ref, "hostingClusterID")
+	object.ResourceUID, _, _ = unstructured.NestedString(cr.Object, "status", ref, "resourceUID")
 }

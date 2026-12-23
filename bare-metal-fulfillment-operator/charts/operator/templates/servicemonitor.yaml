@@ -44,6 +44,12 @@ spec:
       # ServiceMonitor targets are pod IPs; the service-ca certificate carries
       # Service DNS names, so verify against the Service name explicitly.
       serverName: {{ include "bare-metal-fulfillment-operator.fullname" . }}-controller-manager-metrics-service.{{ .Release.Namespace }}.svc
+    {{- if eq (include "bare-metal-fulfillment-operator.serviceMonitorApiVersion" .) "monitoring.rhobs/v1" }}
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      action: drop
+      regex: osac_(vm|volume|hosted_cluster)_owner_info
+    {{- end }}
     relabelings:
     - targetLabel: job
       replacement: bmf-operator

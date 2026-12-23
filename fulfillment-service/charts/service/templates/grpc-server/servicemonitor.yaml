@@ -35,6 +35,12 @@ spec:
     scheme: http
     path: /metrics
     interval: {{ include "fulfillment-service.serviceMonitorInterval" . | quote }}
+    {{- if eq (include "fulfillment-service.serviceMonitorApiVersion" .) "monitoring.rhobs/v1" }}
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      action: drop
+      regex: osac_(vm|volume|hosted_cluster)_owner_info
+    {{- end }}
     relabelings:
     - targetLabel: job
       replacement: fulfillment-grpc-server

@@ -539,9 +539,11 @@ func (r *ComputeInstanceReconciler) handleUpdate(ctx context.Context, _ reconcil
 
 	if kv != nil {
 		r.handleKubeVirtVM(ctx, instance, kv)
+		updateVMIdentity(ctx, targetClient, instance, kv)
 		setComputeInstancePhase(&instance.Status, determinePhaseFromPrintableStatus(ctx, kv, instance.Status.Phase))
 	} else {
 		// No KubeVirt VM exists yet: infrastructure is being provisioned.
+		updateVMIdentity(ctx, targetClient, instance, nil)
 		setComputeInstancePhase(&instance.Status, v1alpha1.ComputeInstancePhaseStarting)
 		if !provision.Failed() {
 			instance.SetStatusCondition(v1alpha1.ComputeInstanceConditionProvisioned, metav1.ConditionFalse, "VirtualMachine not yet created, waiting for provisioning", v1alpha1.ReasonWaitingForVM)
@@ -1430,6 +1432,19 @@ func (r *ComputeInstanceReconciler) findKubeVirtVMs(ctx context.Context, targetC
 	}
 
 	return &kubeVirtVMList.Items[0], nil
+}
+
+func updateVMIdentity(ctx context.Context, target client.Reader, instance *v1alpha1.ComputeInstance, vm *kubevirtv1.VirtualMachine) {
+	ref := instance.Status.VirtualMachineReference
+	if ref == nil {
+		return
+	}
+	if vm == nil || !vm.DeletionTimestamp.IsZero() {
+		ref.HostingClusterID, ref.ResourceUID = "", ""
+		return
+	}
+	ref.HostingClusterID = hostingClusterID(ctx, target)
+	ref.ResourceUID = string(vm.UID)
 }
 
 // handleKubeVirtVM records the VM reference and sets the Provisioned and

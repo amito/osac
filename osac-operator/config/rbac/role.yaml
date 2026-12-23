@@ -90,6 +90,14 @@ rules:
   - list
   - watch
 - apiGroups:
+  - config.openshift.io
+  resourceNames:
+  - version
+  resources:
+  - clusterversions
+  verbs:
+  - get
+- apiGroups:
   - events.k8s.io
   resources:
   - events

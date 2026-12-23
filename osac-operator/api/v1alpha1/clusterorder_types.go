@@ -339,6 +339,10 @@ const (
 
 // ClusterOrderClusterReferenceType contains a reference to the namespace created by this ClusterOrder
 type ClusterOrderClusterReferenceType struct {
+	// HostingClusterID is the OpenShift cluster ID of the host, not the guest.
+	HostingClusterID string `json:"hostingClusterID,omitempty"`
+	// ResourceUID identifies the observed HostedCluster, not the ClusterOrder.
+	ResourceUID string `json:"resourceUID,omitempty"`
 	// Namespace that contains the HostedCluster resource
 	Namespace          string `json:"namespace"`
 	HostedClusterName  string `json:"hostedClusterName"`

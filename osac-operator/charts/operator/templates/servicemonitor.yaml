@@ -46,6 +46,12 @@ spec:
       # ServiceMonitor targets are pod IPs; the service-ca certificate carries
       # Service DNS names, so verify against the Service name explicitly.
       serverName: {{ include "osac-operator.fullname" . }}-metrics.{{ .Release.Namespace }}.svc
+    {{- if eq (include "osac-operator.serviceMonitorApiVersion" .) "monitoring.rhobs/v1" }}
+    metricRelabelings:
+    - sourceLabels: [__name__]
+      action: drop
+      regex: osac_(vm|volume|hosted_cluster)_owner_info
+    {{- end }}
     relabelings:
     - targetLabel: job
       replacement: osac-operator

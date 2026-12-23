@@ -226,6 +226,29 @@ Gates: task 3 (`ResourceKey` and exporter labels), task 4
 (`workload_cluster_id` normalization and federation profiles) and
 task 5 (join keys in the recording rules).
 
+#### Inventory exporter acceptance (UNVERIFIED)
+
+On each VM target and HyperShift host, compare
+`oc get clusterversion version -o jsonpath='{.spec.clusterID}'` with the
+corresponding MCO `clusterID` on an actual resource sample and with
+`status.virtualMachineReference.hostingClusterID` or
+`status.clusterReference.hostingClusterID` on the management CR. Never use
+the guest ID or a runtime alias. The target operator credential needs `get`
+on `config.openshift.io/clusterversions` named `version`. An unreadable
+identity suppresses ownership; Volume has no verified PVC target and is
+therefore omitted. Verify again after target replacement.
+
+Before enabling joins, check the COO pods in `osac-observability` match
+`app.kubernetes.io/name=prometheus,prometheus=osac-applications`. Check
+`up{job="inventory-exporter"}` is 1, resource `namespace` survives without
+an `exported_` prefix, and `resource_uid` matches the workload, not its CR.
+Compare two identically named VMs on separate targets. Via pod port-forward
+on 8080 check `/healthz` reports the oldest successful inventory refresh
+before the first scrape. With inventory reads interrupted for over 30s,
+expect 503 there and no `/metrics` ownership samples. Check recovery on
+relist. Accept owner families only from this dedicated job and Service,
+never from application jobs, including during federation.
+
 ### A4. Collection profile baseline
 
 What the documentation supports:

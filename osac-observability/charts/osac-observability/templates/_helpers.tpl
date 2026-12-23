@@ -22,6 +22,12 @@ true
 {{- end -}}
 {{- end -}}
 
+{{- define "osac-observability.acmStack" -}}
+{{- if and (dig "observability" "enabled" false (.Values.global | default dict)) (eq (include "osac-observability.backend" .) "acm") -}}
+true
+{{- end -}}
+{{- end -}}
+
 {{- define "osac-observability.namespace" -}}
 osac-observability
 {{- end -}}

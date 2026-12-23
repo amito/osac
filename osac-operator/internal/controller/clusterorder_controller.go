@@ -819,10 +819,14 @@ func (r *ClusterOrderReconciler) handleUpdateWithClusterLookup(
 	if err != nil {
 		return ctrl.Result{}, false, err
 	}
+	if ref := instance.Status.ClusterReference; ref != nil {
+		ref.HostingClusterID, ref.ResourceUID = "", ""
+	}
 	if hc != nil {
 		if err := r.handleHostedClusterWithClusterLookup(ctx, instance, hc, clusterLookup); err != nil {
 			return ctrl.Result{}, false, err
 		}
+		r.recordHostingIdentity(ctx, instance, hc)
 	} else if instance.Status.Phase != v1alpha1.ClusterOrderPhaseFailed &&
 		instance.Status.Phase != v1alpha1.ClusterOrderPhaseDeleting {
 		setClusterOrderPhase(&instance.Status, v1alpha1.ClusterOrderPhaseProgressing)
@@ -867,6 +871,14 @@ func (r *ClusterOrderReconciler) pollExistingProvisionJob(
 		return result, err
 	}
 	return result, nil
+}
+
+func (r *ClusterOrderReconciler) recordHostingIdentity(ctx context.Context, instance *v1alpha1.ClusterOrder, hc *hypershiftv1beta1.HostedCluster) {
+	if hc.DeletionTimestamp.IsZero() {
+		ref := instance.Status.ClusterReference
+		ref.HostingClusterID = hostingClusterID(ctx, r.Client)
+		ref.ResourceUID = string(hc.UID)
+	}
 }
 
 func (r *ClusterOrderReconciler) handleHostedCluster(ctx context.Context, instance *v1alpha1.ClusterOrder,
