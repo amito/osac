@@ -18,6 +18,11 @@ const (
 )
 
 func TestCutoverProtectsSharedAnchor(t *testing.T) {
+	assertSharedAnchorProtected(t, `prometheusK8s:
+  &rw remoteWrite:
+    - {name: osac, url: old}
+  externalLabels: {label: *rw}
+`)
 	data := `prometheusK8s:
   remoteWrite:
     - name: osac
@@ -27,6 +32,11 @@ func TestCutoverProtectsSharedAnchor(t *testing.T) {
       url: other
       tlsConfig: *shared
 `
+	assertSharedAnchorProtected(t, data)
+}
+
+func assertSharedAnchorProtected(t *testing.T, data string) {
+	t.Helper()
 	out, err := RemoveWriter([]byte(data), "prometheusK8s", "old")
 	if err == nil || !strings.Contains(err.Error(), "anchor") || string(out) != data {
 		t.Fatalf("expected unchanged input and anchor conflict, got %s, %v", out, err)
