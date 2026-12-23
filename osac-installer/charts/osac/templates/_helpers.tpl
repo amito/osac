@@ -316,9 +316,41 @@ cannot express.
 {{- if or (not (regexMatch $observabilityPattern $observabilityInterval)) (not (regexMatch "[1-9]" $observabilityInterval)) -}}
   {{- fail (printf "global.observability.collection.osacControlPlane must be a positive Prometheus duration (got %q)" $observabilityInterval) }}
 {{- end -}}
+{{- /* The backend selector admits exactly two values. The schema enum catches
+     them for Helm's values validation, but the umbrella validates here too so
+     a --skip-schema-validation render (or any consumer that bypasses the
+     schema) gets the same named error instead of a wrong-resource render. */ -}}
+{{- $observabilityEnabled := $globalObservability.enabled | default false -}}
+{{- $backend := $globalObservability.backend | default "standalone" | toString -}}
+{{- if and $observabilityEnabled (ne $backend "standalone") (ne $backend "acm") -}}
+  {{- fail (printf "global.observability.backend must be \"standalone\" or \"acm\" (got %q)" $backend) }}
+{{- end -}}
+{{- /* ACM mode prerequisites: the three values are the query contract task 0
+     confirmed as the only supported auth mechanism. One named error per
+     missing value, so the operator learns the whole shape at once. The
+     checks run only while observability is enabled: a disabled install
+     renders nothing observability-related and must not fail on values it
+     does not use, and flipping enabled on later re-renders and fails then. */ -}}
+{{- $acm := $globalObservability.acm | default dict -}}
+{{- if and $observabilityEnabled (eq $backend "acm") -}}
+  {{- $queryURL := $acm.queryURL | default "" | toString -}}
+  {{- if not (regexMatch "^https://[^/\\s]+(/.*)?$" $queryURL) -}}
+    {{- fail "global.observability.acm.queryURL must be set to an HTTPS URL when global.observability.backend is \"acm\"" }}
+  {{- end -}}
+  {{- if not ($acm.queryCAConfigMap | default "" | toString) -}}
+    {{- fail "global.observability.acm.queryCAConfigMap must name an existing ConfigMap when global.observability.backend is \"acm\"" }}
+  {{- end -}}
+  {{- if not ($acm.queryTokenAudience | default "" | toString) -}}
+    {{- fail "global.observability.acm.queryTokenAudience must name the audience bound to the backend identity when global.observability.backend is \"acm\"" }}
+  {{- end -}}
+{{- end -}}
 {{- /* Thanos keeps one retention value for every resolution. Each level must be a
      positive duration and equal thanos.retention, otherwise the Compactor drops
-     data one level still serves or the Store keeps data no level may return. */ -}}
+     data one level still serves or the Store keeps data no level may return.
+     In ACM mode the hub's MCO retention applies instead; task 0 marked that
+     value UNVERIFIED and a mismatch with this baseline is the platform
+     owners' decision, so the chart validates the configured values and never
+     silently reduces the default. */ -}}
 {{- $thanos := $globalObservability.thanos | default dict -}}
 {{- $retention := $thanos.retention | default "" | toString -}}
 {{- if or (not (regexMatch $observabilityPattern $retention)) (not (regexMatch "[1-9]" $retention)) -}}

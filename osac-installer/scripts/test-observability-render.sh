@@ -519,6 +519,154 @@ reject "${disabled}" 'namespace: osac-observability'
 reject "${disabled}" 'name: osac-observability-remote-write'
 reject "${disabled}" 'namespace: openshift-monitoring'
 
+echo "checking the ACM backend keeps no local write path"
+# backend=acm must leave the standalone stack untouched: no Receive, Query,
+# Store, Compactor, stamper, hashring, object-storage ConfigMap and no
+# remote-write Job pointing platform Prometheus at a local store that no
+# longer exists. The admin gates survive: they are the query surface both
+# backends share. Names are checked per extracted kind with end-anchored
+# patterns: thanos-query-admin contains the string thanos-query, so a plain
+# reject on the full render would match the gate that must stay.
+ACM_ARGS=(
+  "${OBS_ARGS[@]}"
+  --set global.observability.backend=acm
+  --set global.observability.acm.queryURL=https://observability.example.com/api/metrics
+  --set global.observability.acm.queryCAConfigMap=acm-query-ca
+  --set global.observability.acm.queryTokenAudience=osac-observability
+)
+acm="${TMP_DIR}/acm.yaml"
+"${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
+  "${ACM_ARGS[@]}" >"${acm}"
+acm_sts="${TMP_DIR}/acm-statefulsets.yaml"
+extract_kind "${acm}" StatefulSet >"${acm_sts}"
+expect_count "${acm_sts}" '^  name: thanos-receive$' 0
+expect_count "${acm_sts}" '^  name: thanos-compactor$' 0
+acm_dep="${TMP_DIR}/acm-deployments.yaml"
+extract_kind "${acm}" Deployment >"${acm_dep}"
+expect_count "${acm_dep}" '^  name: thanos-store$' 0
+expect_count "${acm_dep}" '^  name: thanos-query$' 0
+expect_count "${acm_dep}" '^  name: metrics-stamper$' 0
+acm_cm="${TMP_DIR}/acm-configmaps.yaml"
+extract_kind "${acm}" ConfigMap >"${acm_cm}"
+expect_count "${acm_cm}" '^  name: thanos-receive-hashring$' 0
+expect_count "${acm_cm}" '^  name: thanos-object-storage$' 0
+acm_jobs="${TMP_DIR}/acm-jobs.yaml"
+extract_kind "${acm}" Job >"${acm_jobs}"
+expect_count "${acm_jobs}" '^  name: osac-observability-remote-write$' 0
+reject "${acm}" 'namespace: openshift-monitoring'
+reject "${acm_jobs}" \
+  'value: https://metrics-stamper.osac-observability.svc.cluster.local:19291/api/v1/receive'
+# The two admin gates and their Services, Routes and RBAC stay: task 6 points
+# them at MCO, but the gate deployments remain the auth boundary either way.
+for name in thanos-query-admin thanos-query-admin-openshift \
+  osac-observability-query-allowlist osac-observability-admin-credentials \
+  osac-observability-preflight; do
+  require "${acm}" "name: ${name}"
+done
+require "${acm_jobs}" 'name: osac-observability-preflight'
+
+echo "checking ACM keeps the shared Services and NetworkPolicies"
+acm_services="${TMP_DIR}/acm-services.yaml"
+extract_kind_ns "${acm}" Service osac-observability >"${acm_services}"
+expect_count "${acm_services}" '^kind: Service' 2
+for name in thanos-query-admin thanos-query-admin-openshift; do
+  require "${acm_services}" "name: ${name}"
+done
+acm_policies="${TMP_DIR}/acm-networkpolicies.yaml"
+extract_kind_ns "${acm}" NetworkPolicy osac-observability >"${acm_policies}"
+# The auth-proxy gate policy is the only one left; it admits the router on
+# 9092 and nothing else. The policies selecting the retired Thanos roles are
+# gone with them.
+expect_count "${acm_policies}" '^kind: NetworkPolicy' 1
+require "${acm_policies}" 'name: thanos-query-auth-proxy'
+require "${acm_policies}" 'port: 9092'
+require "${acm_policies}" 'network.openshift.io/policy-group: ingress'
+reject "${acm_policies}" 'port: 9091'
+for component in receive store compactor stamper; do
+  reject "${acm_policies}" "app.kubernetes.io/component: ${component}"
+done
+
+echo "checking ACM mode passes the query prerequisites to the gate"
+# The pre-install gate reads its checks from these env entries; task 0 left
+# the MCO API surface UNVERIFIED, so the render only wires names, never a
+# hard-coded API version as truth.
+require "${acm_jobs}" 'name: OBS_BACKEND'
+require "${acm_jobs}" 'value: "acm"'
+require "${acm_jobs}" 'name: OBS_ACM_QUERY_URL'
+require "${acm_jobs}" 'value: "https://observability.example.com/api/metrics"'
+require "${acm_jobs}" 'name: OBS_ACM_QUERY_CA_CONFIG_MAP'
+require "${acm_jobs}" 'value: "acm-query-ca"'
+require "${acm_jobs}" 'name: OBS_ACM_QUERY_TOKEN_AUDIENCE'
+require "${acm_jobs}" 'value: "osac-observability"'
+# The gate's RBAC follows the backend: ACM mode swaps the object-storage
+# Secret read for the one-StatefulSet live-switch probe.
+acm_preflight_role="${TMP_DIR}/acm-preflight-clusterrole.yaml"
+extract_kind_name "${acm}" ClusterRole osac-observability-preflight >"${acm_preflight_role}"
+require "${acm_preflight_role}" 'resources: ["statefulsets"]'
+require "${acm_preflight_role}" 'resourceNames: ["thanos-receive"]'
+reject "${acm_preflight_role}" 'resources: ["secrets"]'
+# Standalone keeps its Secret grant and no probe grant.
+extract_kind_name "${enabled}" ClusterRole osac-observability-preflight >"${preflight_role}"
+require "${preflight_role}" 'resourceNames: ["thanos-object-storage"]'
+reject "${preflight_role}" 'resources: ["statefulsets"]'
+
+echo "checking ACM mode does not require the standalone bucket settings"
+# The bucket settings and the Thanos image tag belong to the standalone store;
+# ACM mode must render without them and must not fail on their absence.
+"${HELM_BIN}" "${COMMON_ARGS[@]}" "${CRD_ARGS[@]}" \
+  --set global.observability.enabled=true \
+  --set global.observability.backend=acm \
+  --set global.observability.acm.queryURL=https://observability.example.com/api/metrics \
+  --set global.observability.acm.queryCAConfigMap=acm-query-ca \
+  --set global.observability.acm.queryTokenAudience=osac-observability \
+  --set global.observability.services.metricsAuth.tag=test-metrics-auth \
+  --set global.observability.keycloak.issuerUrl=https://keycloak.example.com/realms/osac >"${TMP_DIR}/acm-no-bucket.yaml"
+
+echo "checking the backend selector is limited to its two values"
+# The schema rejects the value first; --skip-schema-validation proves the
+# umbrella's osac.validateValues rejects it too, so a bypass of the schema
+# still gets the same named error.
+expect_render_failure acm-unsupported-backend-schema \
+  "value must be one of 'standalone', 'acm'" \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=minio
+expect_render_failure acm-unsupported-backend \
+  'global.observability.backend must be "standalone" or "acm"' \
+  --skip-schema-validation \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=minio
+
+echo "checking ACM mode requires its prerequisites at render time"
+# The three ACM values are the query contract task 0 confirmed as the only
+# supported auth mechanism: an HTTPS query URL, a CA ConfigMap and a token
+# audience for the projected service-account token. Missing one fails the
+# render instead of deploying gates that cannot reach the backend.
+expect_render_failure acm-missing-query-url \
+  'global.observability.acm.queryURL must be set to an HTTPS URL when global.observability.backend is "acm"' \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=acm
+expect_render_failure acm-missing-ca-config-map \
+  'global.observability.acm.queryCAConfigMap must name an existing ConfigMap when global.observability.backend is "acm"' \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=acm \
+  --set global.observability.acm.queryURL=https://observability.example.com/api/metrics
+expect_render_failure acm-missing-token-audience \
+  'global.observability.acm.queryTokenAudience must name the audience bound to the backend identity when global.observability.backend is "acm"' \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=acm \
+  --set global.observability.acm.queryURL=https://observability.example.com/api/metrics \
+  --set global.observability.acm.queryCAConfigMap=acm-query-ca
+# The schema pattern rejects the plaintext URL first; --skip-schema-validation
+# reaches the umbrella's own check.
+expect_render_failure acm-plain-http-query-url \
+  'must be set to an HTTPS URL' \
+  --skip-schema-validation \
+  "${OBS_ARGS[@]}" \
+  --set global.observability.backend=acm \
+  --set global.observability.acm.queryURL=http://observability.example.com/api/metrics \
+  --set global.observability.acm.queryCAConfigMap=acm-query-ca \
+  --set global.observability.acm.queryTokenAudience=osac-observability
+
 echo "checking monitoring CRD guard"
 no_crd="${TMP_DIR}/no-crd.yaml"
 "${HELM_BIN}" "${COMMON_ARGS[@]}" "${OBS_ARGS[@]}" "${METERING_ARGS[@]}" >"${no_crd}"

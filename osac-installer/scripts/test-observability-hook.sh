@@ -66,6 +66,28 @@ case "$*" in
       exit 1
     fi
     ;;
+  "get configmap "*" -n osac-observability")
+    if [ "${STUB_CA_CONFIGMAP:-missing}" != "present" ]; then
+      name=$(printf '%s' "$*" | cut -d' ' -f3)
+      echo "Error from server (NotFound): configmaps \"${name}\" not found" >&2
+      exit 1
+    fi
+    ;;
+  "get statefulset thanos-receive -n osac-observability -o name")
+    case "${STUB_STANDALONE_RECEIVE:-absent}" in
+      deployed)
+        echo 'statefulset.apps/thanos-receive'
+        ;;
+      forbidden)
+        echo 'Error from server (Forbidden): statefulsets "thanos-receive" is forbidden' >&2
+        exit 1
+        ;;
+      *)
+        echo 'Error from server (NotFound): statefulsets "thanos-receive" not found' >&2
+        exit 1
+        ;;
+    esac
+    ;;
   "get --raw /apis/cert-manager.io/v1")
     if [ "${STUB_CERTMANAGER:-missing}" != "served" ]; then
       echo 'Error from server (NotFound): the server could not find the requested resource' >&2
@@ -207,5 +229,90 @@ expect_exit validated 0 'observability prerequisites validated' \
 
 expect_exit disabled 0 'observability is disabled; skipping prerequisites' \
   OBSERVABILITY_ENABLED=false
+
+# ---- ACM backend branches ----
+# backend=acm must not require the standalone bucket settings: no Secret with
+# AWS keys, no endpoint DNS check. It must create the namespace (the gates run
+# there) and require the query CA ConfigMap.
+
+expect_exit acm-disabled 0 'observability is disabled; skipping prerequisites' \
+  OBSERVABILITY_ENABLED=false OBS_BACKEND=acm
+
+expect_exit acm-missing-query-url 1 \
+  'global.observability.acm.queryURL must be set when global.observability.backend is "acm"' \
+  OBS_BACKEND=acm OBS_ACM_QUERY_URL=
+
+expect_exit acm-missing-ca-config-map 1 \
+  'global.observability.acm.queryCAConfigMap must be set when global.observability.backend is "acm"' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=
+
+expect_exit acm-missing-token-audience 1 \
+  'global.observability.acm.queryTokenAudience must be set when global.observability.backend is "acm"' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=
+
+# The CA ConfigMap must exist in osac-observability; the backend identity
+# reads it to trust the hub route.
+expect_exit acm-missing-ca-config-map-object 1 \
+  'observability query CA ConfigMap "acm-query-ca" was not found in namespace "osac-observability"' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=osac-observability \
+  STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=missing
+
+acm_first_install_calls="${TMP_DIR}/acm-first-install.calls"
+expect_exit acm-first-install-creates-namespace 0 \
+  'observability prerequisites validated' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=osac-observability \
+  STUB_NAMESPACE=absent STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
+  STUB_CERTMANAGER=served \
+  STUB_CALLS="${acm_first_install_calls}"
+expect_calls "${acm_first_install_calls}" \
+  'create namespace osac-observability'
+
+# A live switch from standalone to ACM is rejected until task 7's safe
+# cutover exists: silently retiring Receive while it still holds the only
+# copy of the history would strand the platform write path. The probe uses
+# the standalone Receive StatefulSet, which no ACM-mode render creates.
+expect_exit acm-live-switch-rejected 1 \
+  'refusing the unsafe live switch to the ACM backend' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=osac-observability \
+  STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
+  STUB_STANDALONE_RECEIVE=deployed
+
+# When the probe cannot tell whether the standalone stack is deployed (any
+# error other than NotFound), the gate fails closed with the cutover
+# procedure named instead of guessing.
+expect_exit acm-live-switch-unknown-state 1 \
+  'run the documented standalone-to-ACM cutover procedure' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=osac-observability \
+  STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
+  STUB_STANDALONE_RECEIVE=forbidden
+
+# The legacy write target must be gone in ACM mode: an upgrade that keeps
+# pointing platform Prometheus at the retired stamper would silently drop
+# every write.
+expect_exit acm-legacy-write-target-removed 0 \
+  'observability prerequisites validated' \
+  OBS_BACKEND=acm \
+  OBS_ACM_QUERY_URL=https://observability.example.com/api/metrics \
+  OBS_ACM_QUERY_CA_CONFIG_MAP=acm-query-ca \
+  OBS_ACM_QUERY_TOKEN_AUDIENCE=osac-observability \
+  STUB_NAMESPACE=present STUB_SECRET=missing STUB_CA_CONFIGMAP=present \
+  STUB_CERTMANAGER=served
 
 echo 'Observability prerequisite gate checks passed.'
