@@ -46,9 +46,11 @@ spec:
       replacement: trusted
     {{- range $label := list "osac_tenant" "osac_project" "osac_has_project" "resource_uid" "workload_cluster_id" }}
     - sourceLabels: [__tmp_owner]
-      regex: ""
+      # Capture only an absent marker. Expanding the empty capture deletes
+      # the label even when the operator omits default replacement fields.
+      regex: '^()$'
       targetLabel: {{ $label }}
-      replacement: ""
+      replacement: '$1'
     {{- end }}
     - action: labeldrop
       regex: __tmp_owner
@@ -67,7 +69,9 @@ spec:
       replacement: provider
     {{- if not $hub }}
     - sourceLabels: [__name__]
-      regex: {{ $families | quote }}
+      # Collection prefixes are not authorization. Only exact families
+      # reviewed for platform access can override the provider default.
+      regex: 'kubevirt_vm_info|kubelet_volume_stats_used_bytes|hypershift_hostedcluster_available|metal3_baremetalhost_status'
       targetLabel: visibility
       replacement: platform
     {{- end }}

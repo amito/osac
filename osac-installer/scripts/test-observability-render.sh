@@ -639,11 +639,20 @@ acm_coo="${TMP_DIR}/acm-coo.yaml"
 # through the kubernetes.io/metadata.name label every namespace carries.
 echo "checking acm-federation-policy"
 expect_count "${acm_coo}" '^kind: ScrapeConfig$' 4
-reject "${enabled}" 'kind: ScrapeConfig'
-reject "${disabled}" 'kind: ScrapeConfig'
+for mode in standalone disabled; do
+  args=("${OBS_ARGS[@]}")
+  if [[ "${mode}" == disabled ]]; then
+    args=("${ACM_ARGS[@]}" --set global.observability.enabled=false)
+  fi
+  fixture="${TMP_DIR}/federation-${mode}.yaml"
+  "${HELM_BIN}" "${COMMON_ARGS[@]}" "${ACM_CRD_ARGS[@]}" "${args[@]}" >"${fixture}"
+  reject "${fixture}" 'kind: ScrapeConfig'
+  reject "${fixture}" 'kind: Placement'
+done
 filtered="${TMP_DIR}/filtered.yaml"
 "${HELM_BIN}" "${COMMON_ARGS[@]}" "${ACM_CRD_ARGS[@]}" "${ACM_ARGS[@]}" \
   --set 'global.observability.acm.collection.clusterIDs.virt={11111111-1111-1111-1111-111111111111,11111111-1111-1111-1111-111111111111}' \
+  --set 'global.observability.collection.providerOnlyMetrics[0]=kubevirt_vm_info' \
   --set 'global.observability.collection.keepMetricFamilies[0]=kubevirt_.*' \
   --set 'global.observability.collection.dropMetricFamilies[0]=kubevirt_bad' >"${filtered}"
 python3 - "${acm_coo}" "${filtered}" <<'PY'
@@ -653,18 +662,21 @@ def profiles(path):
     assert not any(d['kind'] in ('ClusterManagementAddOn','PrometheusAgent') for d in docs)
     placements = [d for d in docs if d['kind']=='Placement']
     assert len(placements)==(1 if path==sys.argv[1] else 2)
+    tenant = {'clusterID':'22222222-2222-2222-2222-222222222222', 'local-cluster':'false'}
     for d in placements:
         labels = d['spec']['predicates'][0]['requiredClusterSelector']['labelSelector']['matchLabels']
+        assert not labels.items() <= tenant.items()
         assert labels in [{'local-cluster':'true','osac.openshift.io/metrics-hub':'true'},
                           {'clusterID':'11111111-1111-1111-1111-111111111111','osac.openshift.io/metrics-virt':'true'}]
     return {d['metadata']['name']:d['spec'] for d in docs if d['kind']=='ScrapeConfig'}
 
 def apply(spec, name):
-    labels = dict(__name__=name, visibility='platform', osac_tenant='abc',
+    labels = dict(__name__=name, visibility='platform', osac_tenant='abc', osac_project='prod',
                   workload_cluster_id='target', clusterID='fake')
     for rule in spec['metricRelabelings']:
         action = rule.get('action','replace')
-        pattern = rule.get('regex','(.*)')
+        # Operator omits empty fields; Prometheus supplies its own defaults.
+        pattern = rule.get('regex') or '(.*)'
         if action == 'labeldrop':
             labels = {k:v for k,v in labels.items() if not re.fullmatch(pattern,k)}
             continue
@@ -672,17 +684,31 @@ def apply(spec, name):
         if (action=='drop' and match) or (action=='keep' and not match):
             return None
         if match and action=='replace':
-            value = match.expand(rule.get('replacement','$1').replace('$','\\'))
-            labels[rule['targetLabel']] = value
+            replacement = rule.get('replacement') or '$1'
+            value = re.sub(r'\$(\d+)', lambda m: match.group(int(m[1])) or '', replacement)
+            if value:
+                labels[rule['targetLabel']] = value
+            else:
+                labels.pop(rule['targetLabel'],None)
     return labels
 
 p = profiles(sys.argv[1])
 assert set(p)=={'osac-hub','osac-virt','osac-caas','osac-bmaas'}
 hub = p.pop('osac-hub')
 assert hub['staticConfigs']==[{'targets':['osac-applications.osac-observability.svc:9090']}]
-owner = apply(hub,'osac_vm_owner_info')
-assert owner['visibility']=='provider' and owner['osac_tenant']=='abc' and owner['workload_cluster_id']=='target'
+for resource in ('vm','volume','hosted_cluster'):
+    name = 'osac_'+resource+'_owner_info'
+    owner = apply(hub,name)
+    assert owner['visibility']=='provider' and owner['osac_tenant']=='abc'
+    assert owner['osac_project']=='prod' and owner['workload_cluster_id']=='target'
+    assert all(apply(s,name) is None for s in p.values())
 unknown = apply(hub,'unknown')
+assert 'osac_project' not in unknown
+for prefix in ('kubevirt','kubelet_volume_stats','kube_persistentvolumeclaim','hypershift','hostedcluster','hosted_control_plane','metal3','baremetalhost','ironic','bmo'):
+    name = prefix+'_new_private_metric'
+    spec, = [s for s in p.values() if re.fullmatch(s['params']['match[]'][0].split('"')[1],name)]
+    sample = apply(spec,name)
+    assert sample['visibility']=='provider' and 'osac_project' not in sample, name
 assert unknown['visibility']=='provider' and not unknown.get('osac_tenant') and not unknown.get('workload_cluster_id')
 for spec in p.values():
     assert 'staticConfigs' not in spec and apply(spec,'osac_vm_owner_info') is None
@@ -697,6 +723,7 @@ assert len(profiles_filtered)==4
 uuid = '11111111-1111-1111-1111-111111111111'
 filtered = profiles_filtered['osac-virt-'+uuid]
 assert apply(filtered,'kubevirt_vm_info')['workload_cluster_id']==uuid
+assert apply(filtered,'kubevirt_vm_info')['visibility']=='provider'
 assert apply(filtered,'kubevirt_vm_info') and not apply(filtered,'kubevirt_bad') and not apply(filtered,'other')
 PY
 acm_stacks="${TMP_DIR}/acm-monitoringstacks.yaml"
