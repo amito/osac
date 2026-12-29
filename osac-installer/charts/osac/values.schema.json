@@ -2450,6 +2450,11 @@
               "type": "string",
               "description": "Secret (keys: client-id, client-secret) with the osac-perses client credentials",
               "default": "osac-perses-credentials"
+            },
+            "acmMimics": {
+              "type": "boolean",
+              "description": "Render tenant-aware copies of ACM virtualization dashboards.",
+              "default": false
             }
           },
           "additionalProperties": false
